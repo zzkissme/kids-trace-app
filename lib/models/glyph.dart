@@ -3,6 +3,7 @@ import 'dart:ui';
 /// 학습 카테고리
 enum GlyphCategory {
   consonant('한글 자음'),
+  vowel('한글 모음'),
   number('숫자 123');
 
   const GlyphCategory(this.label);

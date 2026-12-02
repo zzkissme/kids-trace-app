@@ -12,6 +12,11 @@ import '../models/glyph.dart';
 ///   ㄱ1 · ㄴ1 · ㄷ2 · ㄹ3 · ㅁ3 · ㅂ4 · ㅅ2 · ㅇ1
 ///   ㅈ3 · ㅊ4 · ㅋ2 · ㅌ3 · ㅍ4 · ㅎ3
 ///
+/// 모음은 초등 국어 쓰기 지도에서 쓰는 순서를 그대로 따른다 — 세로획은 위에서 아래로,
+/// 가로획은 왼쪽에서 오른쪽으로, ㅗ·ㅛ은 세로획 다음에 가로획, ㅜ·ㅠ은 가로획 다음에
+/// 세로획을 긋는다.
+///   ㅏ2 · ㅑ3 · ㅓ2 · ㅕ3 · ㅗ2 · ㅛ3 · ㅜ2 · ㅠ3 · ㅡ1 · ㅣ1
+///
 /// ㅈ·ㅊ은 교재에 따라 2획·3획(ㅊ은 3획·4획)으로 갈리는데, 아이가 모양을 이해하기 쉬운
 /// '가로 + 왼쪽 삐침 + 오른쪽 삐침' 3획(ㅊ은 꼭지 포함 4획)으로 그린다.
 /// 좌표는 모두 0~1 정규화 공간에 직접 계산해 넣은 값이며, 어떤 외부 그림·폰트 윤곽선도
@@ -104,6 +109,52 @@ class GlyphData {
     ]),
   ];
 
+  /// 한글 기본 모음 10자. 읽는 이름은 그 모음이 단독으로 날 때의 소리(아·야·어·여·오·요·우·유·으·이)다.
+  static final List<GlyphDefinition> vowels = <GlyphDefinition>[
+    _glyph('v_a', 'ㅏ', '아', GlyphCategory.vowel, '세로로 쭉, 오른쪽으로 짧게!', [
+      _polyline(const [Offset(0.6, 0.16), Offset(0.6, 0.84)], hint: '위에서 아래로 쭉!'),
+      _polyline(const [Offset(0.6, 0.5), Offset(0.86, 0.5)], hint: '오른쪽으로 짧게!'),
+    ]),
+    _glyph('v_ya', 'ㅑ', '야', GlyphCategory.vowel, '세로로 쭉, 오른쪽으로 두 번!', [
+      _polyline(const [Offset(0.56, 0.14), Offset(0.56, 0.86)], hint: '위에서 아래로 쭉!'),
+      _polyline(const [Offset(0.56, 0.36), Offset(0.84, 0.36)], hint: '위쪽으로 짧게!'),
+      _polyline(const [Offset(0.56, 0.64), Offset(0.84, 0.64)], hint: '아래쪽으로 짧게!'),
+    ]),
+    _glyph('v_eo', 'ㅓ', '어', GlyphCategory.vowel, '왼쪽에서 오른쪽, 그다음 아래로 쭉!', [
+      _polyline(const [Offset(0.34, 0.5), Offset(0.6, 0.5)], hint: '왼쪽에서 오른쪽으로!'),
+      _polyline(const [Offset(0.6, 0.16), Offset(0.6, 0.84)], hint: '위에서 아래로 쭉!'),
+    ]),
+    _glyph('v_yeo', 'ㅕ', '여', GlyphCategory.vowel, '짧은 가로 두 번, 그다음 아래로 쭉!', [
+      _polyline(const [Offset(0.34, 0.36), Offset(0.6, 0.36)], hint: '위쪽으로 짧게!'),
+      _polyline(const [Offset(0.34, 0.64), Offset(0.6, 0.64)], hint: '아래쪽으로 짧게!'),
+      _polyline(const [Offset(0.6, 0.14), Offset(0.6, 0.86)], hint: '위에서 아래로 쭉!'),
+    ]),
+    _glyph('v_o', 'ㅗ', '오', GlyphCategory.vowel, '아래로 짧게, 가로로 쭉!', [
+      _polyline(const [Offset(0.5, 0.3), Offset(0.5, 0.62)], hint: '아래로 짧게!'),
+      _polyline(const [Offset(0.2, 0.62), Offset(0.8, 0.62)], hint: '왼쪽에서 오른쪽으로 쭉!'),
+    ]),
+    _glyph('v_yo', 'ㅛ', '요', GlyphCategory.vowel, '두 번 아래로, 가로로 쭉!', [
+      _polyline(const [Offset(0.36, 0.28), Offset(0.36, 0.64)], hint: '왼쪽은 아래로!'),
+      _polyline(const [Offset(0.64, 0.28), Offset(0.64, 0.64)], hint: '오른쪽은 아래로!'),
+      _polyline(const [Offset(0.18, 0.64), Offset(0.82, 0.64)], hint: '왼쪽에서 오른쪽으로 쭉!'),
+    ]),
+    _glyph('v_u', 'ㅜ', '우', GlyphCategory.vowel, '가로로 쭉, 아래로 짧게!', [
+      _polyline(const [Offset(0.2, 0.42), Offset(0.8, 0.42)], hint: '왼쪽에서 오른쪽으로 쭉!'),
+      _polyline(const [Offset(0.5, 0.42), Offset(0.5, 0.82)], hint: '아래로 짧게!'),
+    ]),
+    _glyph('v_yu', 'ㅠ', '유', GlyphCategory.vowel, '가로로 쭉, 두 번 아래로!', [
+      _polyline(const [Offset(0.18, 0.4), Offset(0.82, 0.4)], hint: '왼쪽에서 오른쪽으로 쭉!'),
+      _polyline(const [Offset(0.36, 0.4), Offset(0.36, 0.82)], hint: '왼쪽은 아래로!'),
+      _polyline(const [Offset(0.64, 0.4), Offset(0.64, 0.82)], hint: '오른쪽은 아래로!'),
+    ]),
+    _glyph('v_eu', 'ㅡ', '으', GlyphCategory.vowel, '가로로 한 번에 쭉!', [
+      _polyline(const [Offset(0.18, 0.5), Offset(0.82, 0.5)], hint: '왼쪽에서 오른쪽으로 쭉!'),
+    ]),
+    _glyph('v_i', 'ㅣ', '이', GlyphCategory.vowel, '위에서 아래로 한 번에 쭉!', [
+      _polyline(const [Offset(0.5, 0.12), Offset(0.5, 0.88)], hint: '위에서 아래로 쭉!'),
+    ]),
+  ];
+
   /// 숫자 1~10. 초1 수학 '9까지의 수' 쓰기 지도 관행을 따랐다.
   /// (0·6·8·9는 위에서 왼쪽으로 한 번에, 4·5는 두 획, 7은 가로 + 삐침)
   static final List<GlyphDefinition> numbers = <GlyphDefinition>[
@@ -184,6 +235,7 @@ class GlyphData {
 
   static final List<GlyphDefinition> all = <GlyphDefinition>[
     ...consonants,
+    ...vowels,
     ...numbers,
   ];
 

@@ -1,5 +1,5 @@
 name: kids_trace_app
-description: "5살 아이를 위한 한글 자음·숫자 획순 따라쓰기 태블릿 앱"
+description: "5살 아이를 위한 한글 자음·모음·숫자 획순 따라쓰기 태블릿 앱"
 publish_to: 'none'
 version: 1.0.0+1
 

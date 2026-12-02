@@ -164,6 +164,20 @@ void main() {
     );
   });
 
+  testWidgets('08 모음 탭에서 ㅏ 따라쓰기', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await tester.tap(find.text('모음'));
+    await tester.pump(const Duration(milliseconds: 300));
+    final glyph = GlyphData.byId('v_a')!;
+    final rect = boardRect(tester);
+    await traceStroke(tester, rect, glyph.strokes.first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/08-vowel-a.png'),
+    );
+  });
+
   testWidgets('07 진도 별이 쌓인 화면', (tester) async {
     final manager = await pump(tester, const Size(1280, 800));
     await manager.recordLetterCompleted('c_giyeok', strokeCount: 1);

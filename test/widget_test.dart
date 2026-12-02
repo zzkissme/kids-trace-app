@@ -42,6 +42,33 @@ void main() {
     expect(find.text('위에서 아래로 곧게!'), findsOneWidget);
   });
 
+  testWidgets('모음 탭으로 바꾸면 ㅏ부터 시작한다', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('모음'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('아'), findsOneWidget);
+    expect(find.text('1 / 2획'), findsOneWidget);
+    expect(find.text('세로로 쭉, 오른쪽으로 짧게!'), findsOneWidget);
+  });
+
+  testWidgets('자음·모음·숫자 탭을 오가도 각자의 첫 글자로 돌아온다', (tester) async {
+    await pumpApp(tester);
+    const expected = <(String, String)>[
+      ('모음', '아'),
+      ('숫자', '일'),
+      ('자음', '기역'),
+      ('모음', '아'),
+      ('숫자', '일'),
+    ];
+    for (final (label, firstGlyph) in expected) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(firstGlyph), findsOneWidget, reason: '$label 탭의 첫 글자');
+    }
+  });
+
   testWidgets('글자를 고르면 그 글자로 바뀐다', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.text('ㅁ'));
@@ -71,6 +98,16 @@ void main() {
   testWidgets('세로 화면에서도 레이아웃이 넘치지 않는다', (tester) async {
     await pumpApp(tester, size: const Size(800, 1280));
     expect(find.text('기역'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('세로 화면에서 모음 탭도 넘치지 않고 모음 진도를 보여 준다', (tester) async {
+    await pumpApp(tester, size: const Size(800, 1280));
+    await tester.tap(find.text('한글 모음'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('아'), findsOneWidget);
+    expect(find.text('0/10 글자 완성'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -28,9 +28,14 @@ class _TracingScreenState extends State<TracingScreen> {
 
   ProgressManager get _manager => widget.manager;
 
-  List<GlyphDefinition> get _glyphs => _category == GlyphCategory.consonant
-      ? GlyphData.consonants
-      : GlyphData.numbers;
+  List<GlyphDefinition> get _glyphs => _glyphsOf(_category);
+
+  static List<GlyphDefinition> _glyphsOf(GlyphCategory category) =>
+      switch (category) {
+        GlyphCategory.consonant => GlyphData.consonants,
+        GlyphCategory.vowel => GlyphData.vowels,
+        GlyphCategory.number => GlyphData.numbers,
+      };
 
   GlyphDefinition get _glyph =>
       GlyphData.byId(_selectedId) ?? _glyphs.first;
@@ -58,9 +63,7 @@ class _TracingScreenState extends State<TracingScreen> {
     if (category == _category) return;
     setState(() {
       _category = category;
-      _selectedId = category == GlyphCategory.consonant
-          ? GlyphData.consonants.first.id
-          : GlyphData.numbers.first.id;
+      _selectedId = _glyphsOf(category).first.id;
       _strokeIndex = 0;
       _restartToken++;
       _attemptRecorded = false;
@@ -258,7 +261,7 @@ class _TracingScreenState extends State<TracingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                '5살 아이를 위한 한글 자음·숫자 획순 따라쓰기',
+                '5살 아이를 위한 한글 자음·모음·숫자 획순 따라쓰기',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 10),
@@ -266,6 +269,11 @@ class _TracingScreenState extends State<TracingScreen> {
                 '• 획순: 국립국어원은 자음 획수가 어문 규범으로 정해져 있지 않다고 밝히고 있어, '
                 '초등 국어 쓰기 지도에서 쓰는 필획 기준 획수표를 따랐습니다. '
                 '(ㄱ1 ㄴ1 ㄷ2 ㄹ3 ㅁ3 ㅂ4 ㅅ2 ㅇ1 ㅈ3 ㅊ4 ㅋ2 ㅌ3 ㅍ4 ㅎ3)',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 모음은 기본 모음 10자를 세로획 위에서 아래로, 가로획 왼쪽에서 오른쪽 순서로 '
+                '썼습니다. (ㅏ2 ㅑ3 ㅓ2 ㅕ3 ㅗ2 ㅛ3 ㅜ2 ㅠ3 ㅡ1 ㅣ1)',
               ),
               SizedBox(height: 8),
               Text(
@@ -359,30 +367,55 @@ class _TracingScreenState extends State<TracingScreen> {
     );
   }
 
+  static const List<({
+    GlyphCategory category,
+    String shortLabel,
+    String label,
+    IconData icon,
+  })> _categoryOptions = <({
+    GlyphCategory category,
+    String shortLabel,
+    String label,
+    IconData icon,
+  })>[
+    (
+      category: GlyphCategory.consonant,
+      shortLabel: '자음',
+      label: '한글 자음',
+      icon: Icons.abc_rounded,
+    ),
+    (
+      category: GlyphCategory.vowel,
+      shortLabel: '모음',
+      label: '한글 모음',
+      icon: Icons.linear_scale_rounded,
+    ),
+    (
+      category: GlyphCategory.number,
+      shortLabel: '숫자',
+      label: '숫자 123',
+      icon: Icons.pin_rounded,
+    ),
+  ];
+
   Widget _buildCategoryTabs({bool compact = false}) {
     return Row(
       children: <Widget>[
-        Expanded(
-          flex: compact ? 1 : 0,
-          child: _CategoryTab(
-            label: compact ? '자음' : '한글 자음',
-            icon: Icons.abc_rounded,
-            compact: compact,
-            selected: _category == GlyphCategory.consonant,
-            onTap: () => _switchCategory(GlyphCategory.consonant),
+        for (var i = 0; i < _categoryOptions.length; i++) ...<Widget>[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            flex: compact ? 1 : 0,
+            child: _CategoryTab(
+              label: compact
+                  ? _categoryOptions[i].shortLabel
+                  : _categoryOptions[i].label,
+              icon: _categoryOptions[i].icon,
+              compact: compact,
+              selected: _category == _categoryOptions[i].category,
+              onTap: () => _switchCategory(_categoryOptions[i].category),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          flex: compact ? 1 : 0,
-          child: _CategoryTab(
-            label: compact ? '숫자' : '숫자 123',
-            icon: Icons.pin_rounded,
-            compact: compact,
-            selected: _category == GlyphCategory.number,
-            onTap: () => _switchCategory(GlyphCategory.number),
-          ),
-        ),
+        ],
         if (!compact) ...<Widget>[
           const Spacer(),
           Text(
@@ -881,7 +914,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
               Text(
-                '한글 자음 · 숫자 획순',
+                '한글 자음·모음 · 숫자 획순',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -985,7 +1018,7 @@ class _CategoryTab extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 6 : 14,
+            horizontal: compact ? 4 : 14,
             vertical: compact ? 9 : 10,
           ),
           child: Row(
@@ -994,10 +1027,10 @@ class _CategoryTab extends StatelessWidget {
             children: <Widget>[
               Icon(
                 icon,
-                size: compact ? 18 : 20,
+                size: compact ? 16 : 20,
                 color: selected ? Colors.white : AppTheme.softNavy,
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 3),
               Flexible(
                 child: Text(
                   label,
