@@ -86,6 +86,11 @@ lib/
     progress_manager.dart       아이별 진도 상태 관리 (ChangeNotifier)
     progress_store.dart         저장소 선택 (웹 localStorage / 파일 / 메모리)
     progress_store_*.dart       플랫폼별 구현
+    speech/
+      letter_speaker.dart       글자 → 읽을 말, 한국어·0.88 속도로 읽기 (엔진 주입 가능)
+      speech_engine.dart        SpeechEngine 인터페이스 + 조용한 기본 엔진
+      speech_engine_web.dart    웹: Web Speech API (dart:js_interop, 음원 파일 0)
+      speech_engine_stub.dart   그 외 플랫폼(테스트·안드로이드 자리) — flutter_tts 로 교체
   widgets/
     tracing_board.dart          손가락 입력 · 획 진행 · 축하 연결
     tracing_painter.dart        점선·뱃지·화살표·무지개 선 렌더링
@@ -98,6 +103,7 @@ test/
   tracing_engine_test.dart      판정 로직 (정확/흔들림/역방향/부분/이탈/짧은 획)
   progress_test.dart            진도 모델·아이별 분리·저장/복원
   tracing_flow_test.dart        실제 드래그로 ㅂ 4획·모음 ㅏ·ㅠ 완성 → 별 3개·축하 화면
+  letter_speech_test.dart       스피커 버튼 렌더링·탭 읽기·카드/탭 전환 자동 읽기·세로 레이아웃
   widget_test.dart              화면 전환(자음·모음·숫자 탭)·레이아웃(가로/세로) 스모크 테스트
 tool/screenshots/
   screenshot_test.dart          골든 이미지(스크린샷) 생성 스크립트
@@ -143,7 +149,7 @@ flutter build web --release
 | 항목 | 결과 |
 | --- | --- |
 | `dart analyze` | **오류 0 · 경고 0 · 정보 0** (`No issues found!`) |
-| `flutter test` | **50개 전부 통과** (데이터·판정·진도·드래그 흐름·레이아웃) |
+| `flutter test` | **60개 전부 통과** (데이터·판정·진도·드래그 흐름·레이아웃·음성 읽기) |
 | `flutter build web --release` | **성공** (`build/web`) |
 | 스크린샷 | `tool/screenshots/goldens/` 8장 생성 (1280×800 / 800×1280) |
 
