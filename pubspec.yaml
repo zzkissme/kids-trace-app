@@ -1,0 +1,21 @@
+name: kids_trace_app
+description: "5살 아이를 위한 한글 자음·숫자 획순 따라쓰기 태블릿 앱"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # 외부 이미지·음원·폰트 에셋을 전혀 사용하지 않습니다.
+  # 모든 그래픽은 CustomPainter 벡터로, 글자는 단말의 시스템 한글 폰트로 그립니다.

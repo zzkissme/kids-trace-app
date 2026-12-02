@@ -1,0 +1,217 @@
+# 따라쓰기 놀이터 — 5살 한글·숫자 획순 태블릿 앱
+
+> 안드로이드 태블릿용 **한글 자음 14자 + 숫자 1~10** 획순 따라쓰기 앱입니다.
+> 그림·소리 파일을 하나도 쓰지 않고, 화면의 모든 그래픽 요소를 Flutter `CustomPainter` 벡터로 직접 그렸습니다.
+> 아이가 손가락으로 점선을 따라 그으면 무지개 크레파스 선이 그어지고, 획을 마칠 때마다 다음 획으로,
+> 한 글자를 다 쓰면 별·트로피 축하 화면으로 넘어갑니다.
+
+![태블릿 메인 화면](tool/screenshots/goldens/01-tablet-main.png)
+
+| 따라쓰는 중 | 글자 완성 |
+| --- | --- |
+| ![따라쓰기](tool/screenshots/goldens/02-tracing-in-progress.png) | ![축하](tool/screenshots/goldens/03-letter-complete.png) |
+
+| 여러 획(ㄹ) | 숫자(7) | 세로 화면 |
+| --- | --- | --- |
+| ![ㄹ](tool/screenshots/goldens/04-multi-stroke-rieul.png) | ![숫자](tool/screenshots/goldens/05-numbers-seven.png) | ![세로](tool/screenshots/goldens/06-portrait.png) |
+
+---
+
+## 1. 지금 되는 것
+
+- **한글 자음 14자** `ㄱ ㄴ ㄷ ㄹ ㅁ ㅂ ㅅ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ`
+- **숫자 1~10** (10은 `1` + `0` 두 획)
+- 획마다 **① ② ③ 시작 번호 뱃지 + 화살표**, 지금 그을 획만 반짝이는 점선으로 안내
+- 손가락이 획의 **시작점 근처(관용 오차 24%)** 에서 출발했는지, **점선을 따라(오차 15% 안)** **끝까지** 그었는지,
+  **방향이 맞는지**를 실시간 판정
+- 맞게 그으면 **무지개 크레파스 선**이 그어지고, 손가락이 획 끝에 닿으면 손을 떼기 전이라도 다음 획으로
+- 틀리면 다정한 말풍선(`반짝이는 점에서 시작해 볼까?` 등)과 함께 획이 지워짐
+- 한 글자를 완성하면 **별 3개 + 트로피 + 색종이 축하** 화면, `다음 글자` / `한 번 더`
+- **다시 쓰기**, 이전/다음 글자, 지금 몇 번째 획인지 표시
+- **아이별 진도**: 아이를 여러 명 등록하고, 글자별 별·연습 횟수·마지막 연습 시각을 따로 저장
+- 기기를 다시 열어도 진도 유지 (웹은 localStorage, 그 외는 임시 폴더 JSON)
+
+## 2. 저작권 100% 안심 설계 (요청하신 부분)
+
+| 구분 | 처리 |
+| --- | --- |
+| **획순 데이터** | 국립국어원 표준 획순 지침과 초등 쓰기 지도 기준을 **사실 정보로만** 참고해, 획의 순서·방향·좌표를 코드 안에서 직접 수학적으로 정의했습니다. 어떤 교재·폰트·이미지의 윤곽선도 복사하지 않았습니다. |
+| **그래픽** | 외부 이미지 파일 0개. 점선 가이드, 시작 번호 뱃지, 화살표, 무지개 크레파스 선, 별·색종이·트로피까지 전부 `CustomPainter` 벡터로 그립니다. |
+| **소리** | 외부 음원 파일 0개. (소리를 내는 기능은 넣지 않았습니다 — 아래 9번 참고) |
+| **폰트** | 폰트 파일을 동봉하지 않고 **단말의 기본 한글 폰트**(안드로이드 시스템 폰트)를 그대로 사용합니다. |
+| **아이콘** | Flutter에 기본 포함된 Material Icons만 사용합니다. |
+
+### 획순 기준에 대한 정확한 설명
+
+- **국립국어원은 "자음의 획수는 어문 규범에서 정하는 사항이 아니다"라고 답변하고 있습니다.**
+  (온라인가나다, 2025-08-05 — `ㄱ`은 1획, `ㅈ`은 자형에 따라 2획 또는 3획으로 볼 수 있다는 답변)
+  따라서 "국립국어원 표준 획수표"라는 공식 표는 존재하지 않습니다.
+- 이 앱은 **초등 국어 쓰기 지도에서 쓰는 필획(한 번에 이어 긋는 선) 기준**을 채택했습니다.
+  `ㄱ1 · ㄴ1 · ㄷ2 · ㄹ3 · ㅁ3 · ㅂ4 · ㅅ2 · ㅇ1 · ㅈ3 · ㅊ4 · ㅋ2 · ㅌ3 · ㅍ4 · ㅎ3`
+- `ㅈ·ㅊ`은 교재에 따라 2획·3획(ㅊ은 3획·4획)으로 갈립니다. 이 앱은 아이가 모양을 이해하기 쉬운
+  **'가로 + 왼쪽 삐침 + 오른쪽 삐침'** 방식(ㅈ 3획, ㅊ 4획)을 썼고, 아이에게 보이는 획 이름도 그에 맞춥니다.
+  학교 교재와 순서가 다르면 `lib/data/glyph_data.dart`의 좌표만 바꾸면 됩니다.
+- 숫자는 초1 수학 '9까지의 수' 쓰기 지도 관행을 따랐습니다.
+  (`0·6·8·9`는 위에서 왼쪽으로 한 번에, `4·5`는 두 획, `7`은 가로 + 삐침)
+
+## 3. 프로젝트 구조
+
+```
+lib/
+  main.dart                     앱 시작, 진도 로드, 화면 연결
+  models/
+    glyph.dart                  획(PathCommand) · 글자 정의 모델
+    child_profile.dart          ChildProfile(id, name, avatar, createdAt)
+    tracing_progress.dart       TracingProgress(childId, letterId, completedStrokes, starsEarned, lastPracticedAt ...)
+  data/
+    glyph_data.dart             자음 14자 + 숫자 1~10 획순 좌표 (직접 계산)
+  engine/
+    tracing_engine.dart         획 판정 엔진 (시작점·경로·방향·도달률)
+  services/
+    progress_manager.dart       아이별 진도 상태 관리 (ChangeNotifier)
+    progress_store.dart         저장소 선택 (웹 localStorage / 파일 / 메모리)
+    progress_store_*.dart       플랫폼별 구현
+  widgets/
+    tracing_board.dart          손가락 입력 · 획 진행 · 축하 연결
+    tracing_painter.dart        점선·뱃지·화살표·무지개 선 렌더링
+    celebration_overlay.dart    별·색종이·트로피 축하 화면
+  screens/
+    tracing_screen.dart         태블릿 가로/세로 레이아웃, 글자 선택, 아이 관리
+  theme/app_theme.dart
+test/
+  glyph_data_test.dart          자음·숫자 획수/좌표/안내말 검증
+  tracing_engine_test.dart      판정 로직 (정확/흔들림/역방향/부분/이탈/짧은 획)
+  progress_test.dart            진도 모델·아이별 분리·저장/복원
+  tracing_flow_test.dart        실제 드래그로 ㅂ 4획 완성 → 별 3개·축하 화면
+  widget_test.dart              화면 전환·레이아웃(가로/세로) 스모크 테스트
+tool/screenshots/
+  screenshot_test.dart          골든 이미지(스크린샷) 생성 스크립트
+  goldens/*.png                 생성된 스크린샷 7장
+```
+
+## 4. 실행 방법
+
+Flutter 3.50.1 / Dart 3.14 기준입니다. (이 작업 환경의 SDK: `/workspace/sdk/flutter/bin`)
+
+```bash
+cd kids_trace_app
+export PATH=/workspace/sdk/flutter/bin:$PATH   # 이 환경에서만 필요
+
+flutter pub get
+
+# 안드로이드 태블릿에 연결해 실행
+flutter devices
+flutter run -d <기기 id>
+
+# 설치 파일(APK) 만들기 — Android SDK/Java 가 설치된 PC 에서
+flutter build apk --release
+#   결과: build/app/outputs/flutter-apk/app-release.apk
+```
+
+> 이 작업 환경에는 **Android SDK와 Java가 없어 APK를 직접 빌드하지 못했습니다.**
+> 위 `flutter build apk` 명령은 Android Studio(또는 SDK + JDK)가 있는 PC에서 한 번 실행하면 됩니다.
+> 프로젝트에는 `android/` 플랫폼 폴더가 이미 들어 있어 바로 빌드됩니다.
+
+### 태블릿 브라우저에서 바로 써 보기 (웹 빌드)
+
+```bash
+flutter build web --release
+# build/web 폴더를 아무 정적 서버에 올리면 태블릿 Chrome 에서 실행됩니다.
+# 예) cd build/web && python3 -m http.server 8080
+```
+
+웹에서는 주소를 열고 **홈 화면에 추가**하면 앱처럼 전체 화면으로 쓸 수 있습니다.
+(웹은 첫 로딩 때 한국어 글꼴을 자동으로 내려받으므로 인터넷이 필요합니다. 안드로이드 앱은 단말 글꼴을 써서 오프라인에서도 됩니다.)
+
+## 5. 검증 결과
+
+| 항목 | 결과 |
+| --- | --- |
+| `dart analyze` | **오류 0 · 경고 0 · 정보 0** (`No issues found!`) |
+| `flutter test` | **41개 전부 통과** (데이터·판정·진도·드래그 흐름·레이아웃) |
+| `flutter build web --release` | **성공** (`build/web`) |
+| 스크린샷 | `tool/screenshots/goldens/` 7장 생성 (1280×800 / 800×1280) |
+
+테스트가 확인하는 것:
+
+- 자음 14자·숫자 10개의 획수가 기준표와 같은지, 모든 좌표가 0~1 안에 있는지
+- 24개 글자의 **모든 획**을 점선대로 그으면 완성 판정되는지
+- 흔들려도(±6%) 통과, 반대로 그으면 실패, 절반만 그으면 실패, 시작점이 멀면 실패, 콕 찍기 실패
+- 실제 화면 드래그로 **ㅂ 4획**을 차례로 그어 별 3개와 축하 화면이 나오는지
+- 아이를 추가하면 진도·별이 아이별로 분리되고, 다시 열어도 남아 있는지
+
+스크린샷을 다시 만들려면:
+
+```bash
+flutter test tool/screenshots/screenshot_test.dart --update-goldens
+```
+
+## 6. 진도 저장 → 로그인·클라우드로 확장하기
+
+지금은 기기 로컬에 저장합니다.
+
+- 웹: `localStorage` 키 `kids_trace_app.progress.v1`
+- 안드로이드/데스크톱: 임시 폴더 `kids_trace_app/progress.json`
+  (플러그인 없이 동작하도록 만든 1차 버전이라, 안드로이드에서 앱 데이터를 지우면 함께 지워질 수 있습니다)
+
+로그인을 붙일 때는 **저장소 구현만 바꾸면** 화면 코드는 그대로입니다.
+
+```dart
+// 현재
+final manager = ProgressManager(store: createProgressStore());
+
+// Firebase 를 붙일 때 (예정)
+final manager = ProgressManager(store: FirestoreProgressStore(uid: user.uid));
+```
+
+필드 이름은 Firestore 문서 구조에 그대로 대응되게 맞춰 두었습니다.
+
+| 앱 | Firestore |
+| --- | --- |
+| `ChildProfile` | `children/{childId}` |
+| `TracingProgress` | `children/{childId}/progress/{letterId}` |
+| `activeChildId` | 로그인 사용자 문서의 `activeChildId` |
+
+`ProgressManager`는 `ChangeNotifier`라서 화면은 지금처럼 `AnimatedBuilder`로 그대로 쓸 수 있고,
+Firestore 실시간 구독으로 바꾸면 아이가 다른 기기에서 해도 별이 따라옵니다.
+(로그인 UI는 아직 없습니다 — 지금은 기기 안에서 '아이 추가'로 여러 아이를 씁니다.)
+
+## 7. 아이 손가락에 맞춘 판정 값
+
+`lib/engine/tracing_engine.dart`의 `TracingTolerance`에서 조절합니다.
+
+| 값 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `startRadius` | 0.24 | 시작점에서 이만큼 안에서 손을 대면 출발 인정 (글자 칸의 24%) |
+| `pathTolerance` | 0.15 | 점선에서 15% 안쪽이면 따라 그은 것으로 인정 |
+| `endCoverage` | 0.74 | 획의 74% 이상 진행해야 완성 |
+| `minOnPathRatio` | 0.68 | 그은 점의 68% 이상이 점선 위에 있어야 함 |
+| `backtrackSlack` | 0.15 | 뒤로 조금 돌아간 것은 봐줌 |
+
+판정은 단순히 "점선 근처를 지나갔는지"가 아니라 **진행 거리(호 길이)** 를 앞뒤로 누적해 계산합니다.
+그래서 동그라미(ㅇ·0)처럼 시작점과 끝점이 같은 획도 방향을 정확히 판정합니다.
+
+## 8. 요청하신 "추후 로그인" 준비 상태
+
+- `ChildProfile`, `TracingProgress`, `ProgressManager`, `ProgressStore` 인터페이스까지 완료
+- 아이 추가/전환 UI 동작 (아바타 선택 포함)
+- 로그인 화면, Firebase 프로젝트 연결(`firebase_options.dart`), Firestore 보안 규칙은 **다음 단계**로 남겨 두었습니다.
+  (Firebase 를 붙이려면 `firebase_core`, `firebase_auth`, `cloud_firestore` 패키지와 Firebase 프로젝트 설정이 필요합니다)
+
+## 9. 아직 넣지 않은 것 (다음 단계 후보)
+
+- **소리로 읽어주기**: 음원 파일을 넣지 않는 원칙을 지키려고 이번 버전에서는 큰 글자 배지로만 보여 줍니다.
+  소리를 넣으려면 ① 기기 TTS(`flutter_tts` 플러그인 — 음원 파일 불필요) 또는 ② 직접 녹음한 음원(권리 확보) 중에서 고르면 됩니다.
+- **받침 있는 글자(가·나·고…)**: 지금은 자음 낱자와 숫자만. 글자 조합은 자모 획 데이터를 이어 붙이면 됩니다.
+- **모음(ㅏ·ㅓ·ㅗ… )**: 같은 방식으로 추가 가능.
+- **학부모 통계 화면**: 아이별 별·연습 시간 그래프.
+- **APK 빌드/배포**: Android Studio 가 있는 PC에서 `flutter build apk --release`.
+
+---
+
+### 만든 방식 요약
+
+- Flutter 3.50.1 / Dart 3.14, 앱 런타임 외부 패키지 **0개** (Flutter SDK만 사용)
+- 모든 좌표는 0~1 정규화 공간에 3차 베지어로 직접 계산, 화면 크기에 맞춰 확대
+- 판정 엔진은 순수 Dart라 단위 테스트로 24개 글자의 모든 획을 검증
+- 화면은 태블릿 가로(3단: 글자 선택 · 캔버스 · 획 안내)와 세로(2단)에 맞춰 자동 전환

@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # Flutter 3.50 은 Material 을 별도 material_ui 패키지로 옮기는 중이지만,
+    # 이 SDK 에는 flutter_localizations 가 없어 material_ui 를 쓸 수 없다.
+    # 기존 flutter/material.dart 를 그대로 쓰며, 이 정보성 안내만 끈다.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+    - web/**
