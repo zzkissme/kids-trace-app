@@ -103,6 +103,7 @@ test/
   tracing_engine_test.dart      판정 로직 (정확/흔들림/역방향/부분/이탈/짧은 획)
   progress_test.dart            진도 모델·아이별 분리·저장/복원
   tracing_flow_test.dart        실제 드래그로 ㅂ 4획·모음 ㅏ·ㅠ 완성 → 별 3개·축하 화면
+  celebration_popup_test.dart   축하 팝업의 '다음 글자·한 번 더' 클릭, 폰 폭에서도 버튼이 눌리는지
   letter_speech_test.dart       스피커 버튼 렌더링·탭 읽기·카드/탭 전환 자동 읽기·세로 레이아웃
   widget_test.dart              화면 전환(자음·모음·숫자 탭)·레이아웃(가로/세로) 스모크 테스트
 tool/screenshots/
@@ -149,7 +150,7 @@ flutter build web --release
 | 항목 | 결과 |
 | --- | --- |
 | `dart analyze` | **오류 0 · 경고 0 · 정보 0** (`No issues found!`) |
-| `flutter test` | **60개 전부 통과** (데이터·판정·진도·드래그 흐름·레이아웃·음성 읽기) |
+| `flutter test` | **64개 전부 통과** (데이터·판정·진도·드래그 흐름·레이아웃·음성 읽기·축하 팝업 클릭) |
 | `flutter build web --release` | **성공** (`build/web`) |
 | 스크린샷 | `tool/screenshots/goldens/` 8장 생성 (1280×800 / 800×1280) |
 

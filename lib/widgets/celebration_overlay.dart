@@ -67,9 +67,22 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
         animation: _controller,
         builder: (context, _) {
           final t = _controller.value;
+          final appear = Curves.easeOut.transform((t / 0.35).clamp(0.0, 1.0));
           final cardT = Curves.easeOutBack.transform((t / 0.45).clamp(0.0, 1.0));
+          // 카드는 화면 전체(부모 Stack) 위에 띄운다. 예전에는 따라쓰기 판(정사각형) 안에
+          // 그려서, 폰처럼 판이 낮은 화면에서는 카드가 판 밖으로 넘쳐 버튼이 눌리지 않았다.
+          // 창 높이가 아주 낮아도 FittedBox가 카드 전체를 줄여 화면 안에 넣는다.
+          final screenWidth = MediaQuery.sizeOf(context).width;
           return Stack(
             children: <Widget>[
+              // 카드 바깥을 눌러도 뒤 화면(글자판·탭)에 손이 닿지 않게 막는다.
+              Positioned.fill(
+                child: ModalBarrier(
+                  dismissible: false,
+                  color: AppTheme.navy.withValues(alpha: 0.28 * appear),
+                  semanticsLabel: '축하 화면',
+                ),
+              ),
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
@@ -77,20 +90,24 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
                   ),
                 ),
               ),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppTheme.navy.withValues(alpha: 0.28 * cardT),
-                    borderRadius: BorderRadius.circular(34),
-                  ),
-                ),
-              ),
               Center(
-                child: Transform.scale(
-                  scale: 0.7 + 0.3 * cardT,
-                  child: Opacity(
-                    opacity: cardT.clamp(0.0, 1.0),
-                    child: _buildCard(context, t),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Transform.scale(
+                      scale: 0.7 + 0.3 * cardT,
+                      child: Opacity(
+                        opacity: cardT.clamp(0.0, 1.0),
+                        child: SizedBox(
+                          width: math.min(430.0, screenWidth - 32),
+                          child: _buildCard(context, t),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -103,8 +120,6 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
 
   Widget _buildCard(BuildContext context, double t) {
     return Container(
-      constraints: const BoxConstraints(maxWidth: 430),
-      margin: const EdgeInsets.all(24),
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 22),
       decoration: BoxDecoration(
         color: Colors.white,

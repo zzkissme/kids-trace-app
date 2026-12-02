@@ -8,6 +8,7 @@ import '../models/glyph.dart';
 import '../services/progress_manager.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
+import '../widgets/celebration_overlay.dart';
 import '../widgets/tracing_board.dart';
 
 /// 태블릿용 따라쓰기 화면. 가로·세로 모두에서 크게 쓰도록 배치를 바꾼다.
@@ -29,6 +30,10 @@ class _TracingScreenState extends State<TracingScreen> {
   int _strokeIndex = 0;
   int _restartToken = 0;
   bool _attemptRecorded = false;
+
+  /// 축하 팝업은 화면 전체 위에 띄운다(글자판 안이 아니라).
+  GlyphDefinition? _celebratingGlyph;
+  int _celebrationSerial = 0;
 
   late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
 
@@ -58,6 +63,7 @@ class _TracingScreenState extends State<TracingScreen> {
         _restartToken++;
         _strokeIndex = 0;
         _attemptRecorded = false;
+        _celebratingGlyph = null;
       });
       return;
     }
@@ -66,6 +72,7 @@ class _TracingScreenState extends State<TracingScreen> {
       _strokeIndex = 0;
       _restartToken++;
       _attemptRecorded = false;
+      _celebratingGlyph = null;
     });
     // 카드로 글자를 바꾸면 한 번 읽어 준다. 첫 로딩에서 브라우저가 막아도
     // 엔진이 조용히 넘어가므로 화면에는 영향이 없다.
@@ -82,6 +89,7 @@ class _TracingScreenState extends State<TracingScreen> {
       _strokeIndex = 0;
       _restartToken++;
       _attemptRecorded = false;
+      _celebratingGlyph = null;
     });
     _speaker.speakGlyph(_glyph);
   }
@@ -91,6 +99,7 @@ class _TracingScreenState extends State<TracingScreen> {
       _restartToken++;
       _strokeIndex = 0;
       _attemptRecorded = false;
+      _celebratingGlyph = null;
     });
     _manager.recordAttempt(_glyph.id, strokeCount: _glyph.strokeCount);
     _attemptRecorded = true;
@@ -117,7 +126,13 @@ class _TracingScreenState extends State<TracingScreen> {
   }
 
   void _onLetterCompleted() {
-    _manager.recordLetterCompleted(_glyph.id, strokeCount: _glyph.strokeCount);
+    final glyph = _glyph;
+    _manager.recordLetterCompleted(glyph.id, strokeCount: glyph.strokeCount);
+    // 글자판이 아니라 화면 전체 Stack에 팝업을 띄운다.
+    setState(() {
+      _celebratingGlyph = glyph;
+      _celebrationSerial++;
+    });
   }
 
   Future<void> _showChildSheet() async {
@@ -320,33 +335,52 @@ class _TracingScreenState extends State<TracingScreen> {
       builder: (context, _) {
         return Scaffold(
           backgroundColor: AppTheme.cream,
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[AppTheme.cream, AppTheme.mint, AppTheme.sky],
-              ),
-            ),
-            child: SafeArea(
-              child: Column(
-                children: <Widget>[
-                  _Header(
-                    manager: _manager,
-                    onChildTap: _showChildSheet,
-                    onInfoTap: _showAbout,
-                  ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final wide = constraints.maxWidth >= 1000;
-                        return wide ? _buildWide() : _buildNarrow();
-                      },
+          body: Stack(
+            children: <Widget>[
+              // 배경 그라데이션과 본문
+              Positioned.fill(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: <Color>[AppTheme.cream, AppTheme.mint, AppTheme.sky],
                     ),
                   ),
-                ],
+                  child: SafeArea(
+                    child: Column(
+                      children: <Widget>[
+                        _Header(
+                          manager: _manager,
+                          onChildTap: _showChildSheet,
+                          onInfoTap: _showAbout,
+                        ),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final wide = constraints.maxWidth >= 1000;
+                              return wide ? _buildWide() : _buildNarrow();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+              // 축하 팝업은 화면 전체를 덮는 층에 둔다.
+              if (_celebratingGlyph != null)
+                CelebrationOverlay(
+                  key: ValueKey<String>(
+                      'celebration-${_celebratingGlyph!.id}-$_celebrationSerial'),
+                  symbol: _celebratingGlyph!.symbol,
+                  name: _celebratingGlyph!.name,
+                  stars: _manager.starsFor(_celebratingGlyph!.id),
+                  strokeCount: _celebratingGlyph!.strokeCount,
+                  onNext: _nextGlyph,
+                  onRetry: _restart,
+                ),
+            ],
           ),
         );
       },
@@ -541,8 +575,6 @@ class _TracingScreenState extends State<TracingScreen> {
                     });
                   },
                   onLetterCompleted: _onLetterCompleted,
-                  onNextLetter: _nextGlyph,
-                  onRetryLetter: _restart,
                 ),
               ),
             ),

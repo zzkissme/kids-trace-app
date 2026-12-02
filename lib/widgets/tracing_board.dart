@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../engine/tracing_engine.dart';
 import '../models/glyph.dart';
 import '../theme/app_theme.dart';
-import 'celebration_overlay.dart';
 import 'tracing_painter.dart';
 
 /// 손가락으로 따라 쓰는 판.
@@ -21,8 +20,6 @@ class TracingBoard extends StatefulWidget {
     required this.onStrokeCompleted,
     required this.onStrokeIndexChanged,
     required this.onLetterCompleted,
-    required this.onNextLetter,
-    required this.onRetryLetter,
   });
 
   final GlyphDefinition glyph;
@@ -34,8 +31,6 @@ class TracingBoard extends StatefulWidget {
   final ValueChanged<int> onStrokeCompleted;
   final ValueChanged<int> onStrokeIndexChanged;
   final VoidCallback onLetterCompleted;
-  final VoidCallback onNextLetter;
-  final VoidCallback onRetryLetter;
 
   @override
   State<TracingBoard> createState() => _TracingBoardState();
@@ -218,11 +213,6 @@ class _TracingBoardState extends State<TracingBoard>
     });
   }
 
-  void _restart() {
-    _reset();
-    widget.onRetryLetter();
-  }
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -267,15 +257,6 @@ class _TracingBoardState extends State<TracingBoard>
               ),
             ),
             ..._buildBadges(),
-            if (_celebrating)
-              CelebrationOverlay(
-                symbol: widget.glyph.symbol,
-                name: widget.glyph.name,
-                stars: 3,
-                strokeCount: widget.glyph.strokeCount,
-                onNext: widget.onNextLetter,
-                onRetry: _restart,
-              ),
           ],
         );
       },
