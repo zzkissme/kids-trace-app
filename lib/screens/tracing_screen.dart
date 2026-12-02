@@ -6,14 +6,18 @@ import '../data/glyph_data.dart';
 import '../models/child_profile.dart';
 import '../models/glyph.dart';
 import '../services/progress_manager.dart';
+import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tracing_board.dart';
 
 /// 태블릿용 따라쓰기 화면. 가로·세로 모두에서 크게 쓰도록 배치를 바꾼다.
 class TracingScreen extends StatefulWidget {
-  const TracingScreen({super.key, required this.manager});
+  const TracingScreen({super.key, required this.manager, this.speaker});
 
   final ProgressManager manager;
+
+  /// 글자 읽기 도우미. 테스트에서 기록용 엔진을 넣을 수 있도록 열어 둔다.
+  final LetterSpeaker? speaker;
 
   @override
   State<TracingScreen> createState() => _TracingScreenState();
@@ -26,7 +30,15 @@ class _TracingScreenState extends State<TracingScreen> {
   int _restartToken = 0;
   bool _attemptRecorded = false;
 
+  late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
+
   ProgressManager get _manager => widget.manager;
+
+  @override
+  void dispose() {
+    _speaker.stop();
+    super.dispose();
+  }
 
   List<GlyphDefinition> get _glyphs => _glyphsOf(_category);
 
@@ -55,6 +67,9 @@ class _TracingScreenState extends State<TracingScreen> {
       _restartToken++;
       _attemptRecorded = false;
     });
+    // 카드로 글자를 바꾸면 한 번 읽어 준다. 첫 로딩에서 브라우저가 막아도
+    // 엔진이 조용히 넘어가므로 화면에는 영향이 없다.
+    _speaker.speakGlyph(glyph);
     _manager.recordAttempt(glyph.id, strokeCount: glyph.strokeCount);
     _attemptRecorded = true;
   }
@@ -68,6 +83,7 @@ class _TracingScreenState extends State<TracingScreen> {
       _restartToken++;
       _attemptRecorded = false;
     });
+    _speaker.speakGlyph(_glyph);
   }
 
   void _restart() {
@@ -277,7 +293,8 @@ class _TracingScreenState extends State<TracingScreen> {
               ),
               SizedBox(height: 8),
               Text(
-                '• 그림·소리 파일을 하나도 쓰지 않았습니다. 점선, 무지개 선, 별, 트로피까지 모두 앱이 직접 그립니다.',
+                '• 그림·소리 파일을 하나도 쓰지 않았습니다. 점선, 무지개 선, 별, 트로피는 앱이 직접 그리고, '
+                '글자 읽기는 기기에 들어 있는 음성(브라우저 Web Speech API)으로 들려줍니다. 스피커 버튼을 누르면 한 번 더 읽어 줍니다.',
               ),
               SizedBox(height: 8),
               Text(
@@ -580,6 +597,11 @@ class _TracingScreenState extends State<TracingScreen> {
                       fontWeight: FontWeight.w900,
                       letterSpacing: -0.4,
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  _SpeakerButton(
+                    glyphId: glyph.id,
+                    onTap: () => _speaker.speakGlyph(glyph),
                   ),
                   const SizedBox(width: 8),
                   Container(
@@ -988,6 +1010,39 @@ class _Header extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SpeakerButton extends StatelessWidget {
+  const _SpeakerButton({required this.glyphId, required this.onTap});
+
+  final String glyphId;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '글자 소리 듣기',
+      child: Material(
+        key: ValueKey<String>('speaker-$glyphId'),
+        color: AppTheme.teal.withValues(alpha: 0.14),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Icon(
+              Icons.volume_up_rounded,
+              size: 28,
+              color: AppTheme.teal,
+              semanticLabel: '글자 소리 듣기',
+            ),
+          ),
+        ),
       ),
     );
   }
