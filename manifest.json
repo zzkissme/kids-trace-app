@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#FFF9EC",
     "theme_color": "#FF8A65",
-    "description": "5살 아이를 위한 한글 자음·숫자 획순 따라쓰기",
+    "description": "5살 아이를 위한 한글 자음·모음·숫자 획순 따라쓰기",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
