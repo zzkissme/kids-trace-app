@@ -2,45 +2,93 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../data/alphabet_data.dart';
 import '../data/glyph_data.dart';
+import '../data/quiz_data.dart';
+import '../data/shape_data.dart';
+import '../data/syllable_composer.dart';
+import '../data/word_data.dart';
+import '../models/celebration.dart';
 import '../models/child_profile.dart';
 import '../models/glyph.dart';
+import '../models/learning.dart';
 import '../services/progress_manager.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
+import '../widgets/assembly_view.dart';
 import '../widgets/celebration_overlay.dart';
-import '../widgets/tracing_board.dart';
+import '../widgets/counting_view.dart';
+import '../widgets/glyph_practice_view.dart';
+import '../widgets/korean_word_view.dart';
+import '../widgets/pattern_view.dart';
+import '../widgets/pictures.dart';
+import '../widgets/sound_quiz_view.dart';
 
-/// 태블릿용 따라쓰기 화면. 가로·세로 모두에서 크게 쓰도록 배치를 바꾼다.
+/// 따라쓰기 놀이터 화면.
+///
+/// 위쪽에서 과목(국어·영어·수학)을 고르고, 왼쪽(또는 위)에서 세부 메뉴를 고른다.
+/// 본문은 세부 메뉴의 종류에 따라 따라쓰기 판·자모 조립·낱말·퀴즈 화면으로 바뀐다.
 class TracingScreen extends StatefulWidget {
-  const TracingScreen({super.key, required this.manager, this.speaker});
+  const TracingScreen({
+    super.key,
+    required this.manager,
+    this.speaker,
+    this.initialSubject = Subject.korean,
+    this.initialModeId,
+  });
 
   final ProgressManager manager;
 
   /// 글자 읽기 도우미. 테스트에서 기록용 엔진을 넣을 수 있도록 열어 둔다.
   final LetterSpeaker? speaker;
 
+  /// 처음 열 때 보여 줄 과목 (테스트·딥링크용)
+  final Subject initialSubject;
+
+  /// 처음 열 때 보여 줄 세부 메뉴 id
+  final String? initialModeId;
+
   @override
   State<TracingScreen> createState() => _TracingScreenState();
 }
 
 class _TracingScreenState extends State<TracingScreen> {
-  GlyphCategory _category = GlyphCategory.consonant;
+  late Subject _subject = widget.initialSubject;
+  late LearningMode _mode = widget.initialModeId == null
+      ? LearningModes.firstOf(widget.initialSubject)
+      : (LearningModes.all.firstWhere(
+          (mode) => mode.id == widget.initialModeId,
+          orElse: () => LearningModes.firstOf(widget.initialSubject),
+        ));
+
   String _selectedId = GlyphData.consonants.first.id;
+  String _selectedWordId = WordData.korean.first.id;
+  String _consonantId = GlyphData.consonants.first.id;
+  String _vowelId = GlyphData.vowels.first.id;
+
   int _strokeIndex = 0;
   int _restartToken = 0;
   bool _attemptRecorded = false;
 
-  /// 숫자 탭에서 지금 보고 있는 구간의 시작 인덱스 (0 → 1~10, 10 → 11~20 …).
+  /// 숫자 메뉴에서 지금 보고 있는 구간의 시작 인덱스 (0 → 1~10, 10 → 11~20 …).
   int _numberRangeStart = 0;
 
-  /// 축하 팝업은 화면 전체 위에 띄운다(글자판 안이 아니라).
-  GlyphDefinition? _celebratingGlyph;
+  /// 축하 팝업은 화면 전체 위에 띄운다.
+  CelebrationRequest? _celebration;
   int _celebrationSerial = 0;
 
   late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
 
   ProgressManager get _manager => widget.manager;
+
+  static const int _numberPageSize = 10;
+
+  @override
+  void initState() {
+    super.initState();
+    _subject = _mode.subject;
+    _syncGlyphSelection();
+  }
 
   @override
   void dispose() {
@@ -48,130 +96,316 @@ class _TracingScreenState extends State<TracingScreen> {
     super.dispose();
   }
 
-  List<GlyphDefinition> get _glyphs => _glyphsOf(_category);
+  // ------------------------------------------------------------ 목록·선택
 
-  static List<GlyphDefinition> _glyphsOf(GlyphCategory category) =>
-      switch (category) {
-        GlyphCategory.consonant => GlyphData.consonants,
-        GlyphCategory.vowel => GlyphData.vowels,
-        GlyphCategory.syllable => GlyphData.syllables,
-        GlyphCategory.number => GlyphData.numbers,
-      };
+  List<LearningMode> get _modes => LearningModes.of(_subject);
 
-  /// 숫자 탭은 한 번에 10개(1~10, 11~20 …, 마지막 91~99)만 보여 준다.
-  static const int _numberPageSize = 10;
-
-  /// 지금 화면에 보여 줄 글자들. 숫자 탭에서만 구간으로 잘라 낸다.
-  List<GlyphDefinition> get _visibleGlyphs {
-    final all = _glyphs;
-    if (_category != GlyphCategory.number) return all;
-    final start = _numberRangeStart.clamp(0, all.length - 1);
-    final end = math.min(start + _numberPageSize, all.length);
-    return all.sublist(start, end);
+  /// 지금 메뉴가 보여 줄 글자 목록 (글자 메뉴가 아니면 빈 목록).
+  List<GlyphDefinition> get _glyphs {
+    switch (_mode.id) {
+      case 'k_consonant':
+        return GlyphData.consonants;
+      case 'k_vowel':
+        return GlyphData.vowels;
+      case 'k_syllable':
+        return GlyphData.syllables;
+      case 'm_number':
+        return GlyphData.numbers;
+      case 'e_alphabet':
+        return AlphabetData.letters;
+      case 'm_shape':
+        return ShapeData.shapes;
+      default:
+        return const <GlyphDefinition>[];
+    }
   }
 
-  /// 고른 숫자가 속한 구간으로 자동 이동한다(이전/다음·팝업의 다음 글자 포함).
+  GlyphDefinition get _consonant => GlyphData.byId(_consonantId) ??
+      GlyphData.consonants.first;
+
+  GlyphDefinition get _vowel =>
+      GlyphData.byId(_vowelId) ?? GlyphData.vowels.first;
+
+  GlyphDefinition get _composedSyllable =>
+      SyllableComposer.compose(_consonant, _vowel);
+
+  /// 지금 따라 쓰는 글자.
+  GlyphDefinition get _activeGlyph {
+    if (_mode.kind == ModeKind.assembly) return _composedSyllable;
+    final list = _glyphs;
+    for (final glyph in list) {
+      if (glyph.id == _selectedId) return glyph;
+    }
+    return list.first;
+  }
+
+  List<WordItem> get _words => WordData.of(_subject);
+
+  WordItem get _activeWord {
+    for (final word in _words) {
+      if (word.id == _selectedWordId) return word;
+    }
+    return _words.first;
+  }
+
+  /// 메뉴를 바꾸면 그 메뉴의 첫 글자·첫 낱말로 맞춘다.
+  void _syncGlyphSelection() {
+    if (_mode.kind == ModeKind.glyph && _glyphs.isNotEmpty) {
+      _selectedId = _glyphs.first.id;
+    }
+    if (_mode.kind == ModeKind.word) {
+      final words = WordData.of(_subject);
+      if (words.isNotEmpty) _selectedWordId = words.first.id;
+    }
+    _syncNumberRange();
+  }
+
   void _syncNumberRange() {
-    if (_category != GlyphCategory.number) {
+    if (_mode.id != 'm_number') {
       _numberRangeStart = 0;
       return;
     }
     final index = GlyphData.numbers.indexWhere(
       (glyph) => glyph.id == _selectedId,
     );
-    _numberRangeStart = index < 0
-        ? 0
-        : (index ~/ _numberPageSize) * _numberPageSize;
+    _numberRangeStart =
+        index < 0 ? 0 : (index ~/ _numberPageSize) * _numberPageSize;
   }
 
-  GlyphDefinition get _glyph => GlyphData.byId(_selectedId) ?? _glyphs.first;
+  List<GlyphDefinition> get _visibleGlyphs {
+    final all = _glyphs;
+    if (_mode.id != 'm_number') return all;
+    final start = _numberRangeStart.clamp(0, all.length - 1);
+    final end = math.min(start + _numberPageSize, all.length);
+    return all.sublist(start, end);
+  }
+
+  void _switchSubject(Subject subject) {
+    if (subject == _subject) return;
+    setState(() {
+      _subject = subject;
+      _mode = LearningModes.firstOf(subject);
+      _strokeIndex = 0;
+      _restartToken++;
+      _attemptRecorded = false;
+      _celebration = null;
+      _syncGlyphSelection();
+    });
+    _speakCurrentIfGlyphMode();
+  }
+
+  void _switchMode(LearningMode mode) {
+    if (mode.id == _mode.id) return;
+    setState(() {
+      _mode = mode;
+      _strokeIndex = 0;
+      _restartToken++;
+      _attemptRecorded = false;
+      _celebration = null;
+      _syncGlyphSelection();
+    });
+    _speakCurrentIfGlyphMode();
+  }
+
+  void _speakCurrentIfGlyphMode() {
+    if (_mode.kind == ModeKind.glyph) {
+      _speaker.speakGlyph(_activeGlyph);
+    } else if (_mode.kind == ModeKind.assembly) {
+      _speaker.speakGlyph(_composedSyllable);
+    }
+  }
+
+  // ------------------------------------------------------------ 글자 고르기
 
   void _selectGlyph(GlyphDefinition glyph) {
-    if (glyph.id == _selectedId) {
-      setState(() {
-        _restartToken++;
-        _strokeIndex = 0;
-        _attemptRecorded = false;
-        _celebratingGlyph = null;
-        _syncNumberRange();
-      });
-      return;
-    }
+    final same = glyph.id == _selectedId;
     setState(() {
       _selectedId = glyph.id;
       _strokeIndex = 0;
       _restartToken++;
       _attemptRecorded = false;
-      _celebratingGlyph = null;
+      _celebration = null;
       _syncNumberRange();
     });
-    // 카드로 글자를 바꾸면 한 번 읽어 준다. 첫 로딩에서 브라우저가 막아도
-    // 엔진이 조용히 넘어가므로 화면에는 영향이 없다.
-    _speaker.speakGlyph(glyph);
-    _manager.recordAttempt(glyph.id, strokeCount: glyph.strokeCount);
-    _attemptRecorded = true;
+    if (!same) {
+      _speaker.speakGlyph(glyph);
+      _manager.recordAttempt(glyph.id, strokeCount: glyph.strokeCount);
+      _attemptRecorded = true;
+    }
   }
 
-  void _switchCategory(GlyphCategory category) {
-    if (category == _category) return;
+  void _selectWord(WordItem word) {
+    if (word.id == _selectedWordId) return;
     setState(() {
-      _category = category;
-      _selectedId = _glyphsOf(category).first.id;
+      _selectedWordId = word.id;
+      _celebration = null;
+    });
+    _speaker.speakText(word.speak, language: word.language);
+  }
+
+  void _selectConsonant(GlyphDefinition glyph) {
+    if (glyph.id == _consonantId) return;
+    setState(() {
+      _consonantId = glyph.id;
       _strokeIndex = 0;
       _restartToken++;
       _attemptRecorded = false;
-      _celebratingGlyph = null;
-      _syncNumberRange();
+      _celebration = null;
     });
-    _speaker.speakGlyph(_glyph);
+    _speaker.speakGlyph(_composedSyllable);
   }
+
+  void _selectVowel(GlyphDefinition glyph) {
+    if (glyph.id == _vowelId) return;
+    setState(() {
+      _vowelId = glyph.id;
+      _strokeIndex = 0;
+      _restartToken++;
+      _attemptRecorded = false;
+      _celebration = null;
+    });
+    _speaker.speakGlyph(_composedSyllable);
+  }
+
+  // ------------------------------------------------------------ 따라쓰기
 
   void _restart() {
     setState(() {
       _restartToken++;
       _strokeIndex = 0;
       _attemptRecorded = false;
-      _celebratingGlyph = null;
+      _celebration = null;
     });
-    _manager.recordAttempt(_glyph.id, strokeCount: _glyph.strokeCount);
-    _attemptRecorded = true;
+    if (_mode.kind == ModeKind.glyph || _mode.kind == ModeKind.assembly) {
+      final glyph = _activeGlyph;
+      _manager.recordAttempt(glyph.id, strokeCount: glyph.strokeCount);
+      _attemptRecorded = true;
+    }
   }
 
   void _nextGlyph() {
+    if (_mode.kind == ModeKind.assembly) {
+      _stepAssembly(1);
+      return;
+    }
     final glyphs = _glyphs;
-    final index = glyphs.indexWhere((item) => item.id == _selectedId);
-    final next = glyphs[(index + 1) % glyphs.length];
-    _selectGlyph(next);
+    final index = glyphs.indexWhere((item) => item.id == _activeGlyph.id);
+    _selectGlyph(glyphs[(index + 1) % glyphs.length]);
   }
 
   void _previousGlyph() {
+    if (_mode.kind == ModeKind.assembly) {
+      _stepAssembly(-1);
+      return;
+    }
     final glyphs = _glyphs;
-    final index = glyphs.indexWhere((item) => item.id == _selectedId);
-    final previous = glyphs[(index - 1 + glyphs.length) % glyphs.length];
-    _selectGlyph(previous);
+    final index = glyphs.indexWhere((item) => item.id == _activeGlyph.id);
+    _selectGlyph(glyphs[(index - 1 + glyphs.length) % glyphs.length]);
+  }
+
+  /// 자모 조립에서 다음 모음으로 넘어간다 (끝이면 자음도 다음으로).
+  void _stepAssembly(int delta) {
+    final vowels = GlyphData.vowels;
+    final consonants = GlyphData.consonants;
+    var vowelIndex = vowels.indexWhere((glyph) => glyph.id == _vowelId);
+    var consonantIndex =
+        consonants.indexWhere((glyph) => glyph.id == _consonantId);
+    if (vowelIndex < 0) vowelIndex = 0;
+    if (consonantIndex < 0) consonantIndex = 0;
+    vowelIndex += delta;
+    if (vowelIndex >= vowels.length) {
+      vowelIndex = 0;
+      consonantIndex = (consonantIndex + 1) % consonants.length;
+    } else if (vowelIndex < 0) {
+      vowelIndex = vowels.length - 1;
+      consonantIndex = (consonantIndex - 1 + consonants.length) % consonants.length;
+    }
+    setState(() {
+      _vowelId = vowels[vowelIndex].id;
+      _consonantId = consonants[consonantIndex].id;
+      _strokeIndex = 0;
+      _restartToken++;
+      _attemptRecorded = false;
+      _celebration = null;
+    });
+    _speaker.speakGlyph(_composedSyllable);
+  }
+
+  void _nextWord() {
+    final words = _words;
+    final index = words.indexWhere((word) => word.id == _activeWord.id);
+    _selectWord(words[(index + 1) % words.length]);
+  }
+
+  void _previousWord() {
+    final words = _words;
+    final index = words.indexWhere((word) => word.id == _activeWord.id);
+    _selectWord(words[(index - 1 + words.length) % words.length]);
   }
 
   void _onTraceStart() {
     if (_attemptRecorded) return;
     _attemptRecorded = true;
-    _manager.recordAttempt(_glyph.id, strokeCount: _glyph.strokeCount);
+    final glyph = _activeGlyph;
+    _manager.recordAttempt(glyph.id, strokeCount: glyph.strokeCount);
   }
 
   void _onLetterCompleted() {
-    final glyph = _glyph;
+    final glyph = _activeGlyph;
     _manager.recordLetterCompleted(glyph.id, strokeCount: glyph.strokeCount);
-    // 글자판이 아니라 화면 전체 Stack에 팝업을 띄운다.
+    _showCelebration(
+      CelebrationRequest(
+        symbol: glyph.symbol,
+        name: glyph.name,
+        strokeCount: glyph.strokeCount,
+        stars: _manager.starsFor(glyph.id),
+        onNext: _nextGlyph,
+        onRetry: _restart,
+      ),
+    );
+  }
+
+  void _onWordCompleted() {
+    final word = _activeWord;
+    _manager.recordLetterCompleted(word.id, strokeCount: 1);
+    _showCelebration(
+      CelebrationRequest(
+        symbol: word.display,
+        name: word.display,
+        detail: '${word.display}, 잘 따라 썼어요!',
+        stars: _manager.starsFor(word.id),
+        nextLabel: '다음 낱말',
+        onNext: _nextWord,
+        onRetry: () {},
+      ),
+    );
+  }
+
+  void _showCelebration(CelebrationRequest request) {
     setState(() {
-      _celebratingGlyph = glyph;
+      _celebration = request;
       _celebrationSerial++;
     });
   }
 
-  /// 축하 팝업만 조용히 닫는다. 글자는 그대로 두고 완성 화면에 머문다.
   void _closeCelebration() {
-    if (_celebratingGlyph == null) return;
-    setState(() => _celebratingGlyph = null);
+    if (_celebration == null) return;
+    setState(() => _celebration = null);
   }
+
+  void _celebrationNext() {
+    final request = _celebration;
+    setState(() => _celebration = null);
+    request?.onNext?.call();
+  }
+
+  void _celebrationRetry() {
+    final request = _celebration;
+    setState(() => _celebration = null);
+    request?.onRetry?.call();
+  }
+
+  // ------------------------------------------------------------ 아이 고르기
 
   Future<void> _showChildSheet() async {
     await showModalBottomSheet<void>(
@@ -338,10 +572,24 @@ class _TracingScreenState extends State<TracingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                '5살 아이를 위한 가나다·자음·모음·숫자 1~99 획순 따라쓰기',
+                '5살 아이를 위한 국어 · 영어 · 수학 놀이터',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 10),
+              Text(
+                '• 국어: 자음 14자 · 모음 10자 · 가나다 14자 · 자모 조립(자음+모음) · '
+                '낱말 8개 · 소리 퀴즈 10문제',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 영어: 대문자 A~Z 26자 · 기초 낱말 6개 (Apple · Ball · Cat · Dog · Star · Car)',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 수학: 숫자 1~99 · 수 세기 8문제 · 많고 적음 6문제 · 규칙 찾기 6문제 · '
+                '도형 4가지 · 가르기·모으기 8문제',
+              ),
+              SizedBox(height: 8),
               Text(
                 '• 획순: 국립국어원은 자음 획수가 어문 규범으로 정해져 있지 않다고 밝히고 있어, '
                 '초등 국어 쓰기 지도에서 쓰는 필획 기준 획수표를 따랐습니다. '
@@ -349,22 +597,15 @@ class _TracingScreenState extends State<TracingScreen> {
               ),
               SizedBox(height: 8),
               Text(
-                '• 모음은 기본 모음 10자를 세로획 위에서 아래로, 가로획 왼쪽에서 오른쪽 순서로 '
-                '썼습니다. (ㅏ2 ㅑ3 ㅓ2 ㅕ3 ㅗ2 ㅛ3 ㅜ2 ㅠ3 ㅡ1 ㅣ1)',
-              ),
-              SizedBox(height: 8),
-              SizedBox(height: 8),
-              Text(
-                '• 가나다는 자음 획을 순서대로 다 쓴 뒤 ㅏ 세로획 → ㅏ 가로획을 그어 완성합니다. (가나다라마바사아자차카타파하 14자)',
+                '• 알파벳은 5살이 쓰는 인쇄체(블록체) 기준으로, 위에서 아래로·왼쪽에서 오른쪽으로 '
+                '긋는 획순을 직접 계산해 그렸습니다. 도형은 네모를 시계 방향 네 획, '
+                '세모를 꼭짓점에서 시작하는 한 획으로 그립니다.',
               ),
               SizedBox(height: 8),
               Text(
-                '• 숫자는 1~99까지 99자입니다. 두 자리 숫자는 십의 자리를 왼쪽, 일의 자리를 오른쪽에 놓고 씁니다.',
-              ),
-              SizedBox(height: 8),
-              Text(
-                '• 그림·소리 파일을 하나도 쓰지 않았습니다. 점선, 무지개 선, 별, 트로피는 앱이 직접 그리고, '
-                '글자 읽기는 기기에 들어 있는 음성(브라우저 Web Speech API)으로 들려줍니다. 스피커 버튼을 누르면 한 번 더 읽어 줍니다.',
+                '• 그림·소리 파일을 하나도 쓰지 않았습니다. 그림은 앱이 도형으로 직접 그리고, '
+                '글자 읽기는 기기에 들어 있는 음성(한국어 ko-KR · 영어 en-US)으로 들려줍니다. '
+                '스피커 버튼을 누르면 한 번 더 읽어 줍니다.',
               ),
               SizedBox(height: 8),
               Text(
@@ -383,6 +624,8 @@ class _TracingScreenState extends State<TracingScreen> {
     );
   }
 
+  // ------------------------------------------------------------ 화면
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -392,7 +635,6 @@ class _TracingScreenState extends State<TracingScreen> {
           backgroundColor: AppTheme.cream,
           body: Stack(
             children: <Widget>[
-              // 배경 그라데이션과 본문
               Positioned.fill(
                 child: Container(
                   decoration: const BoxDecoration(
@@ -409,8 +651,10 @@ class _TracingScreenState extends State<TracingScreen> {
                   child: SafeArea(
                     child: Column(
                       children: <Widget>[
-                        _Header(
+                        _TopBar(
                           manager: _manager,
+                          subject: _subject,
+                          onSubjectChanged: _switchSubject,
                           onChildTap: _showChildSheet,
                           onInfoTap: _showAbout,
                         ),
@@ -427,18 +671,19 @@ class _TracingScreenState extends State<TracingScreen> {
                   ),
                 ),
               ),
-              // 축하 팝업은 화면 전체를 덮는 층에 둔다.
-              if (_celebratingGlyph != null)
+              if (_celebration != null)
                 CelebrationOverlay(
                   key: ValueKey<String>(
-                    'celebration-${_celebratingGlyph!.id}-$_celebrationSerial',
+                    'celebration-$_celebrationSerial',
                   ),
-                  symbol: _celebratingGlyph!.symbol,
-                  name: _celebratingGlyph!.name,
-                  stars: _manager.starsFor(_celebratingGlyph!.id),
-                  strokeCount: _celebratingGlyph!.strokeCount,
-                  onNext: _nextGlyph,
-                  onRetry: _restart,
+                  symbol: _celebration!.symbol,
+                  name: _celebration!.name,
+                  stars: _celebration!.stars,
+                  strokeCount: _celebration!.strokeCount,
+                  detail: _celebration!.detail,
+                  nextLabel: _celebration!.nextLabel,
+                  onNext: _celebrationNext,
+                  onRetry: _celebrationRetry,
                   onClose: _closeCelebration,
                 ),
             ],
@@ -454,9 +699,9 @@ class _TracingScreenState extends State<TracingScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          SizedBox(width: 246, child: _buildPickerPanel()),
+          SizedBox(width: 250, child: _buildPickerPanel()),
           const SizedBox(width: 16),
-          Expanded(child: _buildBoardColumn()),
+          Expanded(child: _buildStage()),
           const SizedBox(width: 16),
           SizedBox(width: 250, child: _buildInfoPanel()),
         ],
@@ -469,142 +714,424 @@ class _TracingScreenState extends State<TracingScreen> {
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Column(
         children: <Widget>[
-          _buildCategoryTabs(),
-          if (_category == GlyphCategory.number) ...<Widget>[
-            const SizedBox(height: 8),
+          _buildModeChips(),
+          if (_mode.kind == ModeKind.glyph) ...<Widget>[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: _buildCountText(),
+            ),
+          ],
+          if (_mode.id == 'm_number') ...<Widget>[
+            const SizedBox(height: 6),
             _buildNumberRangeChips(),
           ],
+          if (_mode.kind == ModeKind.glyph) ...<Widget>[
+            const SizedBox(height: 8),
+            SizedBox(height: 80, child: _buildGlyphStrip()),
+          ],
+          if (_mode.kind == ModeKind.word) ...<Widget>[
+            const SizedBox(height: 8),
+            SizedBox(height: 64, child: _buildWordStrip()),
+          ],
           const SizedBox(height: 10),
-          SizedBox(height: 86, child: _buildGlyphStrip()),
-          const SizedBox(height: 10),
-          Expanded(child: _buildBoardColumn()),
+          Expanded(child: _buildStage()),
         ],
       ),
     );
   }
 
-  static const List<
-    ({GlyphCategory category, String shortLabel, String label, String glyph})
-  >
-  _categoryOptions =
-      <
-        ({
-          GlyphCategory category,
-          String shortLabel,
-          String label,
-          String glyph,
-        })
-      >[
-        (
-          category: GlyphCategory.consonant,
-          shortLabel: '자음',
-          label: '한글 자음',
-          glyph: 'ㄱ',
-        ),
-        (
-          category: GlyphCategory.vowel,
-          shortLabel: '모음',
-          label: '한글 모음',
-          glyph: 'ㅏ',
-        ),
-        (
-          category: GlyphCategory.syllable,
-          shortLabel: '가나다',
-          label: '가나다',
-          glyph: '가',
-        ),
-        (
-          category: GlyphCategory.number,
-          shortLabel: '숫자',
-          label: '숫자 1~99',
-          glyph: '123',
-        ),
-      ];
+  Widget _buildStage() {
+    switch (_mode.kind) {
+      case ModeKind.glyph:
+        return GlyphBoardPanel(
+          manager: _manager,
+          speaker: _speaker,
+          glyph: _activeGlyph,
+          strokeIndex: _strokeIndex,
+          restartToken: _restartToken,
+          onRestart: _restart,
+          onPrevious: _previousGlyph,
+          onNext: _nextGlyph,
+          onTraceStart: _onTraceStart,
+          onStrokeIndexChanged: _onStrokeIndexChanged,
+          onLetterCompleted: _onLetterCompleted,
+        );
+      case ModeKind.assembly:
+        return AssemblyView(
+          manager: _manager,
+          speaker: _speaker,
+          consonant: _consonant,
+          vowel: _vowel,
+          syllable: _composedSyllable,
+          strokeIndex: _strokeIndex,
+          restartToken: _restartToken,
+          onConsonantSelected: _selectConsonant,
+          onVowelSelected: _selectVowel,
+          onRestart: _restart,
+          onPrevious: _previousGlyph,
+          onNext: _nextGlyph,
+          onTraceStart: _onTraceStart,
+          onStrokeIndexChanged: _onStrokeIndexChanged,
+          onLetterCompleted: _onLetterCompleted,
+        );
+      case ModeKind.word:
+        return WordPracticeView(
+          manager: _manager,
+          speaker: _speaker,
+          word: _activeWord,
+          onCompleted: _onWordCompleted,
+          onPrevious: _previousWord,
+          onNext: _nextWord,
+        );
+      case ModeKind.soundQuiz:
+        return SoundQuizView(
+          key: ValueKey<String>(_mode.id),
+          manager: _manager,
+          speaker: _speaker,
+          modeId: _mode.id,
+          onCelebrate: _showCelebration,
+        );
+      case ModeKind.counting:
+        return CountingView(
+          key: ValueKey<String>(_mode.id),
+          manager: _manager,
+          speaker: _speaker,
+          modeId: _mode.id,
+          onCelebrate: _showCelebration,
+        );
+      case ModeKind.comparing:
+        return CompareView(
+          key: ValueKey<String>(_mode.id),
+          manager: _manager,
+          speaker: _speaker,
+          modeId: _mode.id,
+          onCelebrate: _showCelebration,
+        );
+      case ModeKind.pattern:
+        return PatternView(
+          key: ValueKey<String>(_mode.id),
+          manager: _manager,
+          speaker: _speaker,
+          modeId: _mode.id,
+          onCelebrate: _showCelebration,
+        );
+      case ModeKind.arithmetic:
+        return ArithmeticView(
+          key: ValueKey<String>(_mode.id),
+          manager: _manager,
+          speaker: _speaker,
+          modeId: _mode.id,
+          onCelebrate: _showCelebration,
+        );
+    }
+  }
 
-  Widget _buildCategoryTabs({bool compact = false}) {
-    final countText = Text(
-      '${_manager.completedLetters(letterIds: _glyphs.map((g) => g.id))}/${_glyphs.length} 글자 완성',
+  void _onStrokeIndexChanged(int index) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _strokeIndex != index) {
+        setState(() => _strokeIndex = index);
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ 왼쪽 패널
+
+  Widget _buildPickerPanel() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '${_subject.label} · 메뉴',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildModeGrid(),
+          const SizedBox(height: 10),
+          if (_mode.kind == ModeKind.glyph) ...<Widget>[
+            Align(alignment: Alignment.centerRight, child: _buildCountText()),
+            if (_mode.id == 'm_number') ...<Widget>[
+              const SizedBox(height: 6),
+              _buildNumberRangeChips(),
+            ],
+            const SizedBox(height: 8),
+          ],
+          Expanded(child: _buildPickerContent()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPickerContent() {
+    switch (_mode.kind) {
+      case ModeKind.glyph:
+        return GridView.builder(
+          padding: EdgeInsets.zero,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 0.92,
+          ),
+          itemCount: _visibleGlyphs.length,
+          itemBuilder: (context, index) => GlyphTile(
+            glyph: _visibleGlyphs[index],
+            selected: _visibleGlyphs[index].id == _activeGlyph.id,
+            stars: _manager.starsFor(_visibleGlyphs[index].id),
+            onTap: () => _selectGlyph(_visibleGlyphs[index]),
+          ),
+        );
+      case ModeKind.word:
+        return ListView.separated(
+          padding: EdgeInsets.zero,
+          itemCount: _words.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final word = _words[index];
+            return WordListTile(
+              word: word,
+              selected: word.id == _activeWord.id,
+              stars: _manager.starsFor(word.id),
+              onTap: () => _selectWord(word),
+            );
+          },
+        );
+      case ModeKind.assembly:
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: <Widget>[
+            FormulaCard(
+              consonant: _consonant,
+              vowel: _vowel,
+              syllable: _composedSyllable,
+              onSpeak: () => _speaker.speakGlyph(_composedSyllable),
+            ),
+            const SizedBox(height: 10),
+            _PanelNote(
+              icon: Icons.extension_rounded,
+              title: '자음 14 × 모음 10',
+              body: '만들 수 있는 글자가 140가지예요. '
+                  '모음을 고르면 자음 자리가 바뀌어요.',
+            ),
+            const SizedBox(height: 10),
+            _StarsSummary(
+              label: '만든 글자',
+              count: _manager.completedLetters(
+                letterIds: _composedIds(),
+              ),
+              total: 140,
+            ),
+          ],
+        );
+      case ModeKind.soundQuiz:
+        return _quizPanel(
+          ids: QuizData.soundQuiz.map((item) => item.id).toList(),
+          total: QuizData.soundQuiz.length,
+          note: '귀로 듣고 고르는 퀴즈예요. 스피커를 몇 번이든 다시 누를 수 있어요.',
+          icon: Icons.hearing_rounded,
+        );
+      case ModeKind.counting:
+        return _quizPanel(
+          ids: QuizData.counting.map((item) => item.id).toList(),
+          total: QuizData.counting.length,
+          note: '그림을 하나씩 짚으며 세어 보게 해 주세요.',
+          icon: Icons.filter_9_plus_rounded,
+        );
+      case ModeKind.comparing:
+        return _quizPanel(
+          ids: QuizData.compare.map((item) => item.id).toList(),
+          total: QuizData.compare.length,
+          note: '두 묶음을 나란히 놓고 많은 쪽을 고르는 놀이예요.',
+          icon: Icons.balance_rounded,
+        );
+      case ModeKind.pattern:
+        return _quizPanel(
+          ids: QuizData.patterns.map((item) => item.id).toList(),
+          total: QuizData.patterns.length,
+          note: '같은 모양이 몇 번씩 반복되는지 함께 세어 보세요.',
+          icon: Icons.auto_awesome_rounded,
+        );
+      case ModeKind.arithmetic:
+        return _quizPanel(
+          ids: QuizData.arithmetic.map((item) => item.id).toList(),
+          total: QuizData.arithmetic.length,
+          note: '그림을 가리키며 "모두 몇 개?" 하고 물어봐 주세요.',
+          icon: Icons.calculate_rounded,
+        );
+    }
+  }
+
+  Widget _quizPanel({
+    required List<String> ids,
+    required int total,
+    required String note,
+    required IconData icon,
+  }) {
+    final solved = ids
+        .where((id) => _manager.starsFor(QuizData.progressId(_mode.id, id)) > 0)
+        .length;
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: <Widget>[
+        _StarsSummary(label: '맞힌 문제', count: solved, total: total),
+        const SizedBox(height: 10),
+        _PanelNote(icon: icon, title: _mode.label, body: note),
+      ],
+    );
+  }
+
+  /// 자모 조립으로 만들 수 있는 글자 id 전부
+  List<String> _composedIds() {
+    final ids = <String>[];
+    for (final consonant in GlyphData.consonants) {
+      for (final vowel in GlyphData.vowels) {
+        ids.add(SyllableComposer.compose(consonant, vowel).id);
+      }
+    }
+    return ids;
+  }
+
+  Widget _buildModeGrid() {
+    final modes = _modes;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: <Widget>[
+        for (final mode in modes)
+          SizedBox(
+            width: modes.length == 2 ? 110 : 106,
+            child: ModeSelectTile(
+              mode: mode,
+              selected: mode.id == _mode.id,
+              onTap: () => _switchMode(mode),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildModeChips() {
+    return SizedBox(
+      height: 42,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: _modes.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final mode = _modes[index];
+          return ModeSelectTile(
+            mode: mode,
+            selected: mode.id == _mode.id,
+            pill: true,
+            onTap: () => _switchMode(mode),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCountText() {
+    final glyphs = _glyphs;
+    return Text(
+      '${_manager.completedLetters(letterIds: glyphs.map((g) => g.id))}/${glyphs.length} 글자 완성',
       style: const TextStyle(
-        fontSize: 15,
+        fontSize: 13,
         fontWeight: FontWeight.w700,
         color: AppTheme.softNavy,
       ),
     );
+  }
 
-    Widget tabRow({
-      required bool shortLabels,
-      required bool expand,
-      bool dense = false,
-      bool stacked = false,
-    }) {
-      return Row(
-        children: <Widget>[
-          for (var i = 0; i < _categoryOptions.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 8),
-            if (expand)
-              Expanded(
-                child: _CategoryTab(
-                  label: shortLabels
-                      ? _categoryOptions[i].shortLabel
-                      : _categoryOptions[i].label,
-                  glyph: _categoryOptions[i].glyph,
-                  glyphKey: ValueKey<String>(
-                    'tab-glyph-${_categoryOptions[i].category.name}',
+  Widget _buildGlyphStrip() {
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      itemCount: _visibleGlyphs.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      itemBuilder: (context, index) => SizedBox(
+        width: 72,
+        child: GlyphTile(
+          glyph: _visibleGlyphs[index],
+          selected: _visibleGlyphs[index].id == _activeGlyph.id,
+          stars: _manager.starsFor(_visibleGlyphs[index].id),
+          onTap: () => _selectGlyph(_visibleGlyphs[index]),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWordStrip() {
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      itemCount: _words.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      itemBuilder: (context, index) {
+        final word = _words[index];
+        final selected = word.id == _activeWord.id;
+        return SizedBox(
+          width: 84,
+          child: Material(
+            color: selected
+                ? AppTheme.coral.withValues(alpha: 0.12)
+                : Colors.white.withValues(alpha: 0.8),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _selectWord(word),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: selected ? AppTheme.coral : const Color(0xFFEDF1F7),
+                    width: selected ? 2 : 1,
                   ),
-                  stacked: stacked,
-                  compact: compact || dense,
-                  selected: _category == _categoryOptions[i].category,
-                  onTap: () => _switchCategory(_categoryOptions[i].category),
                 ),
-              )
-            else
-              _CategoryTab(
-                label: _categoryOptions[i].label,
-                glyph: _categoryOptions[i].glyph,
-                glyphKey: ValueKey<String>(
-                  'tab-glyph-${_categoryOptions[i].category.name}',
+                child: Column(
+                  children: <Widget>[
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Picture(word.picture),
+                      ),
+                    ),
+                    Text(
+                      word.display,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: selected ? AppTheme.coralDeep : AppTheme.navy,
+                      ),
+                    ),
+                  ],
                 ),
-                selected: _category == _categoryOptions[i].category,
-                onTap: () => _switchCategory(_categoryOptions[i].category),
               ),
-          ],
-        ],
-      );
-    }
-
-    if (compact) {
-      // 왼쪽 '글자 고르기' 패널은 폭이 좁아 이름이 잘리므로,
-      // 아이콘을 위에, 이름을 아래에 두어 네 탭이 모두 읽히게 한다.
-      return tabRow(shortLabels: true, expand: true, stacked: true);
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // 폰 폭에서는 긴 탭 이름이 넘치므로 짧은 이름으로 한 줄에 넣고,
-        // 완성 수는 아래 줄 오른쪽에 둔다.
-        if (constraints.maxWidth < 700) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              tabRow(shortLabels: true, expand: true, dense: true),
-              const SizedBox(height: 6),
-              Align(alignment: Alignment.centerRight, child: countText),
-            ],
-          );
-        }
-        return Row(
-          children: <Widget>[
-            tabRow(shortLabels: false, expand: false),
-            const Spacer(),
-            countText,
-          ],
+            ),
+          ),
         );
       },
     );
   }
 
-  /// 숫자 탭에서 10개씩 구간을 골라 넘기는 칩 (1~10 … 91~99).
   Widget _buildNumberRangeChips() {
-    if (_category != GlyphCategory.number) return const SizedBox.shrink();
     final starts = <int>[
       for (
         var start = 0;
@@ -614,7 +1141,7 @@ class _TracingScreenState extends State<TracingScreen> {
         start,
     ];
     return SizedBox(
-      height: 32,
+      height: 30,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,
@@ -638,493 +1165,133 @@ class _TracingScreenState extends State<TracingScreen> {
 
   void _jumpToNumberRange(int start) {
     final first = GlyphData.numbers[start];
-    if (first.id == _selectedId) {
+    if (first.id == _activeGlyph.id) {
       setState(() => _numberRangeStart = start);
       return;
     }
     _selectGlyph(first);
   }
 
-  Widget _buildPickerPanel() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              '글자 고르기',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildCategoryTabs(compact: true),
-          if (_category == GlyphCategory.number) ...<Widget>[
-            const SizedBox(height: 8),
-            _buildNumberRangeChips(),
-          ],
-          const SizedBox(height: 12),
-          Expanded(
-            child: GridView.builder(
-              padding: EdgeInsets.zero,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 0.92,
-              ),
-              itemCount: _visibleGlyphs.length,
-              itemBuilder: (context, index) => _GlyphTile(
-                glyph: _visibleGlyphs[index],
-                selected: _visibleGlyphs[index].id == _selectedId,
-                stars: _manager.starsFor(_visibleGlyphs[index].id),
-                onTap: () => _selectGlyph(_visibleGlyphs[index]),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGlyphStrip() {
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      itemCount: _visibleGlyphs.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
-      itemBuilder: (context, index) => SizedBox(
-        width: 72,
-        child: _GlyphTile(
-          glyph: _visibleGlyphs[index],
-          selected: _visibleGlyphs[index].id == _selectedId,
-          stars: _manager.starsFor(_visibleGlyphs[index].id),
-          onTap: () => _selectGlyph(_visibleGlyphs[index]),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBoardColumn() {
-    final glyph = _glyph;
-    final progress = _manager.progressFor(glyph.id);
-    return Column(
-      children: <Widget>[
-        _buildLetterHeader(glyph),
-        const SizedBox(height: 8),
-        Expanded(
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(38),
-                ),
-                child: TracingBoard(
-                  key: ValueKey<String>('${glyph.id}:$_restartToken'),
-                  glyph: glyph,
-                  restartToken: _restartToken,
-                  onTraceStart: _onTraceStart,
-                  onStrokeCompleted: (index) {},
-                  onStrokeIndexChanged: (index) {
-                    if (!mounted) return;
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted && _strokeIndex != index) {
-                        setState(() => _strokeIndex = index);
-                      }
-                    });
-                  },
-                  onLetterCompleted: _onLetterCompleted,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _buildControls(glyph, progress.starsEarned),
-      ],
-    );
-  }
-
-  Widget _buildLetterHeader(GlyphDefinition glyph) {
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 58,
-          height: 58,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: <Color>[AppTheme.coral, Color(0xFFFFB25C)],
-            ),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: AppTheme.coral.withValues(alpha: 0.3),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Text(
-            glyph.symbol,
-            style: const TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.w900,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Flexible(
-                    child: Text(
-                      glyph.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _SpeakerButton(
-                    glyphId: glyph.id,
-                    onTap: () => _speaker.speakGlyph(glyph),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.teal.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      '${glyph.strokeCount}획',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.teal,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (_starsFor(glyph.id) > 0)
-                    Row(
-                      children: List<Widget>.generate(
-                        3,
-                        (index) => Icon(
-                          index < _starsFor(glyph.id)
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          size: 18,
-                          color: index < _starsFor(glyph.id)
-                              ? AppTheme.sun
-                              : const Color(0xFFDDE3EC),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${_strokeIndex + 1}번째 획 · '
-                '${glyph.strokes[math.min(_strokeIndex, glyph.strokeCount - 1)].hint}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.softNavy,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFFFE0B2)),
-          ),
-          child: Row(
-            children: <Widget>[
-              const Icon(
-                Icons.touch_app_rounded,
-                color: AppTheme.coral,
-                size: 20,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${math.min(_strokeIndex + 1, glyph.strokeCount)} / ${glyph.strokeCount}획',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  int _starsFor(String id) => _manager.starsFor(id);
-
-  Widget _buildControls(GlyphDefinition glyph, int stars) {
-    return Row(
-      children: <Widget>[
-        _RoundAction(
-          icon: Icons.refresh_rounded,
-          label: '다시 쓰기',
-          color: AppTheme.teal,
-          onTap: _restart,
-        ),
-        const SizedBox(width: 10),
-        _RoundAction(
-          icon: Icons.arrow_back_ios_new_rounded,
-          label: '이전',
-          color: AppTheme.softNavy,
-          onTap: _previousGlyph,
-        ),
-        const Spacer(),
-        if (stars > 0)
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Row(
-              children: <Widget>[
-                const Icon(
-                  Icons.emoji_events_rounded,
-                  color: AppTheme.sun,
-                  size: 22,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '완성!',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.coralDeep.withValues(alpha: 0.9),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        _RoundAction(
-          icon: Icons.arrow_forward_ios_rounded,
-          label: '다음',
-          color: AppTheme.coral,
-          onTap: _nextGlyph,
-        ),
-      ],
-    );
-  }
+  // ------------------------------------------------------------ 오른쪽 패널
 
   Widget _buildInfoPanel() {
-    final glyph = _glyph;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Text(
-            '이렇게 써요',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3D6),
-              borderRadius: BorderRadius.circular(18),
+    switch (_mode.kind) {
+      case ModeKind.glyph:
+        return StrokeGuidePanel(
+          manager: _manager,
+          glyph: _activeGlyph,
+          strokeIndex: _strokeIndex,
+        );
+      case ModeKind.assembly:
+        return StrokeGuidePanel(
+          manager: _manager,
+          glyph: _composedSyllable,
+          strokeIndex: _strokeIndex,
+        );
+      case ModeKind.word:
+        final word = _activeWord;
+        return _InfoCard(
+          title: word.display,
+          children: <Widget>[
+            AspectRatio(
+              aspectRatio: 1,
+              child: Picture(word.picture),
             ),
-            child: Row(
-              children: <Widget>[
-                const Icon(
-                  Icons.tips_and_updates_rounded,
-                  color: AppTheme.coralDeep,
-                  size: 22,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    glyph.tip,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      height: 1.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF7A4A12),
-                    ),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 8),
+            _PanelNote(
+              icon: Icons.menu_book_rounded,
+              title: word.display,
+              body: word.tip,
             ),
-          ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: glyph.strokes.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final done = index < _strokeIndex;
-                final current = index == _strokeIndex;
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: current
-                        ? AppTheme.coral.withValues(alpha: 0.12)
-                        : done
-                        ? const Color(0xFFEAF8EF)
-                        : Colors.white.withValues(alpha: 0.75),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: current
-                          ? AppTheme.coral
-                          : done
-                          ? const Color(0xFFBFE8CD)
-                          : const Color(0xFFEDF1F7),
-                    ),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      CircleAvatar(
-                        radius: 12,
-                        backgroundColor: current
-                            ? AppTheme.coral
-                            : done
-                            ? const Color(0xFF63D471)
-                            : const Color(0xFFDDE3EC),
-                        child: done
-                            ? const Icon(
-                                Icons.check_rounded,
-                                size: 15,
-                                color: Colors.white,
-                              )
-                            : Text(
-                                '${index + 1}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          glyph.strokes[index].hint,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: current
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: current ? AppTheme.navy : AppTheme.softNavy,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+            const SizedBox(height: 10),
+            _PanelNote(
+              icon: Icons.draw_rounded,
+              title: '따라 쓰는 법',
+              body: '연한 글씨 위에 손가락으로 천천히 따라 써 보세요. '
+                  '다 쓴 뒤 [다 썼어요]를 누르면 별을 받아요.',
             ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF4F8FF),
-              borderRadius: BorderRadius.circular(14),
+            const SizedBox(height: 10),
+            _StarsSummary(
+              label: '이 낱말 별',
+              count: _manager.starsFor(word.id),
+              total: 3,
             ),
-            child: Row(
-              children: <Widget>[
-                const Icon(
-                  Icons.emoji_events_rounded,
-                  color: AppTheme.sun,
-                  size: 18,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '이 글자 별 ${_manager.starsFor(glyph.id)}/3',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.softNavy,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '연습 ${_manager.progressFor(glyph.id).attempts}번',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.softNavy,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              const Icon(Icons.star_rounded, color: AppTheme.sun, size: 20),
-              const SizedBox(width: 4),
-              Text(
-                '내 별 ${_manager.totalStars()}개',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.softNavy,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+          ],
+        );
+      case ModeKind.soundQuiz:
+        return _QuizInfoCard(
+          title: '소리 퀴즈',
+          icon: Icons.hearing_rounded,
+          manager: _manager,
+          mode: _mode,
+          tips: const <String>[
+            '스피커를 눌러 소리를 다시 들려줄 수 있어요.',
+            '틀려도 괜찮아요. 다시 골라 볼 수 있어요.',
+            '맞히면 별을 받고 다음 문제로 넘어가요.',
+          ],
+        );
+      case ModeKind.counting:
+        return _QuizInfoCard(
+          title: '수 세기',
+          icon: Icons.filter_9_plus_rounded,
+          manager: _manager,
+          mode: _mode,
+          tips: const <String>[
+            '그림을 손가락으로 하나씩 짚으며 세어 보세요.',
+            '마지막에 센 숫자가 답이에요.',
+          ],
+        );
+      case ModeKind.comparing:
+        return _QuizInfoCard(
+          title: '많고 적음',
+          icon: Icons.balance_rounded,
+          manager: _manager,
+          mode: _mode,
+          tips: const <String>[
+            '두 묶음의 그림 수를 각각 세어 보세요.',
+            '수가 큰 쪽이 더 많은 쪽이에요.',
+          ],
+        );
+      case ModeKind.pattern:
+        return _QuizInfoCard(
+          title: '규칙 찾기',
+          icon: Icons.auto_awesome_rounded,
+          manager: _manager,
+          mode: _mode,
+          tips: const <String>[
+            '같은 모양이 몇 번씩 나오는지 살펴보세요.',
+            '빈칸에는 규칙이 이어지는 모양이 들어가요.',
+          ],
+        );
+      case ModeKind.arithmetic:
+        return _QuizInfoCard(
+          title: '가르기·모으기',
+          icon: Icons.calculate_rounded,
+          manager: _manager,
+          mode: _mode,
+          tips: const <String>[
+            '그림을 가리키며 모두 몇 개인지 세어 보세요.',
+            '뺄셈은 X 표시한 그림을 빼고 세면 돼요.',
+          ],
+        );
+    }
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
+// ---------------------------------------------------------------- 위쪽 막대
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
     required this.manager,
+    required this.subject,
+    required this.onSubjectChanged,
     required this.onChildTap,
     required this.onInfoTap,
   });
 
   final ProgressManager manager;
+  final Subject subject;
+  final ValueChanged<Subject> onSubjectChanged;
   final VoidCallback onChildTap;
   final VoidCallback onInfoTap;
 
@@ -1132,144 +1299,179 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 폰 폭에서는 앱 이름을 짧게 쓰고 별 칩을 숨겨 한 줄에 다 들어가게 한다.
-        final tight = constraints.maxWidth < 520;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            tight ? 14 : 20,
-            tight ? 8 : 12,
-            tight ? 10 : 16,
-            tight ? 8 : 12,
+        // 폰 폭에서는 과목 탭을 아랫줄로 내려 겹치지 않게 한다.
+        final stacked = constraints.maxWidth < 620;
+        final tight = constraints.maxWidth < 460;
+
+        final branding = <Widget>[
+          Container(
+            width: tight ? 38 : 46,
+            height: tight ? 38 : 46,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: <Color>[AppTheme.coral, AppTheme.sun],
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              Icons.gesture_rounded,
+              color: Colors.white,
+              size: tight ? 24 : 28,
+            ),
           ),
-          child: Row(
+          SizedBox(width: tight ? 8 : 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Container(
-                width: tight ? 38 : 46,
-                height: tight ? 38 : 46,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: <Color>[AppTheme.coral, AppTheme.sun],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(
-                  Icons.gesture_rounded,
-                  color: Colors.white,
-                  size: tight ? 24 : 28,
+              Text(
+                tight ? '따라쓰기' : '따라쓰기 놀이터',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: tight ? 20 : 23,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.6,
                 ),
               ),
-              SizedBox(width: tight ? 8 : 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      tight ? '따라쓰기' : '따라쓰기 놀이터',
+              if (!tight)
+                const Text(
+                  '국어 · 영어 · 수학 놀이터',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.softNavy,
+                  ),
+                ),
+            ],
+          ),
+        ];
+
+        final trailing = <Widget>[
+          if (!tight)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.star_rounded,
+                    color: AppTheme.sun,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${manager.totalStars()}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          SizedBox(width: tight ? 0 : 8),
+          IconButton(
+            onPressed: onInfoTap,
+            tooltip: '안내',
+            visualDensity: tight ? VisualDensity.compact : null,
+            icon: const Icon(Icons.info_outline_rounded),
+            color: AppTheme.softNavy,
+          ),
+          const SizedBox(width: 2),
+          InkWell(
+            onTap: onChildTap,
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(6, 5, 14, 5),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFFFE0B2)),
+              ),
+              child: Row(
+                children: <Widget>[
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: const Color(0xFFFFF3D6),
+                    child: Text(
+                      manager.activeChild.avatar,
+                      style: const TextStyle(fontSize: 20),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 84),
+                    child: Text(
+                      manager.activeChild.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: tight ? 20 : 23,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.6,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (!tight)
-                      const Text(
-                        '가나다 · 자음·모음 · 숫자 1~99',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.softNavy,
-                        ),
-                      ),
+                  ),
+                  const SizedBox(width: 2),
+                  const Icon(
+                    Icons.expand_more_rounded,
+                    size: 20,
+                    color: AppTheme.softNavy,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ];
+
+        if (stacked) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 10, 6),
+            child: Column(
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    ...branding,
+                    const Spacer(),
+                    ...trailing,
                   ],
                 ),
-              ),
-              if (!tight) ...<Widget>[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      const Icon(
-                        Icons.star_rounded,
-                        color: AppTheme.sun,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${manager.totalStars()}',
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
+                const SizedBox(height: 8),
+                SubjectSwitcher(
+                  selected: subject,
+                  onChanged: onSubjectChanged,
+                  compact: true,
                 ),
               ],
-              SizedBox(width: tight ? 0 : 8),
-              IconButton(
-                onPressed: onInfoTap,
-                tooltip: '안내',
-                visualDensity: tight ? VisualDensity.compact : null,
-                icon: const Icon(Icons.info_outline_rounded),
-                color: AppTheme.softNavy,
-              ),
-              const SizedBox(width: 2),
-              InkWell(
-                onTap: onChildTap,
-                borderRadius: BorderRadius.circular(22),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(6, 5, 14, 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFFFE0B2)),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: const Color(0xFFFFF3D6),
-                        child: Text(
-                          manager.activeChild.avatar,
-                          style: const TextStyle(fontSize: 20),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 84),
-                        child: Text(
-                          manager.activeChild.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.expand_more_rounded,
-                        size: 20,
-                        color: AppTheme.softNavy,
-                      ),
-                    ],
+            ),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
+          child: Row(
+            children: <Widget>[
+              ...branding,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 430),
+                    child: SubjectSwitcher(
+                      selected: subject,
+                      onChanged: onSubjectChanged,
+                      compact: constraints.maxWidth < 1000,
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 12),
+              ...trailing,
             ],
           ),
         );
@@ -1278,31 +1480,119 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _SpeakerButton extends StatelessWidget {
-  const _SpeakerButton({required this.glyphId, required this.onTap});
+/// 국어 | 영어 | 수학 과목 탭.
+class SubjectSwitcher extends StatelessWidget {
+  const SubjectSwitcher({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+    this.compact = false,
+  });
 
-  final String glyphId;
+  final Subject selected;
+  final ValueChanged<Subject> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (final subject in Subject.values)
+            Expanded(
+              child: _SubjectTab(
+                subject: subject,
+                selected: subject == selected,
+                compact: compact,
+                onTap: () => onChanged(subject),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubjectTab extends StatelessWidget {
+  const _SubjectTab({
+    required this.subject,
+    required this.selected,
+    required this.compact,
+    required this.onTap,
+  });
+
+  final Subject subject;
+  final bool selected;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '글자 소리 듣기',
+      selected: selected,
+      label: '${subject.label} 과목',
       child: Material(
-        key: ValueKey<String>('speaker-$glyphId'),
-        color: AppTheme.teal.withValues(alpha: 0.14),
-        shape: const CircleBorder(),
+        key: ValueKey<String>('subject-tab-${subject.name}'),
+        color: selected ? AppTheme.coral : Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          borderRadius: BorderRadius.circular(22),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(11),
-            child: Icon(
-              Icons.volume_up_rounded,
-              size: 28,
-              color: AppTheme.teal,
-              semanticLabel: '글자 소리 듣기',
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 6 : 10,
+              vertical: compact ? 7 : 8,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Container(
+                  width: compact ? 22 : 26,
+                  height: compact ? 22 : 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.95)
+                        : AppTheme.coral.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Text(
+                        subject.badge,
+                        style: TextStyle(
+                          fontSize: subject.badge.length > 1 ? 11 : 15,
+                          height: 1,
+                          fontWeight: FontWeight.w900,
+                          color: selected ? AppTheme.coralDeep : AppTheme.navy,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    subject.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 14 : 16,
+                      fontWeight: FontWeight.w900,
+                      color: selected ? Colors.white : AppTheme.navy,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1311,194 +1601,98 @@ class _SpeakerButton extends StatelessWidget {
   }
 }
 
-class _CategoryTab extends StatelessWidget {
-  const _CategoryTab({
-    required this.label,
-    required this.glyph,
+/// 글자 배지로 나타내기 어려운 메뉴는 아이콘으로 보여 준다.
+IconData? modeIconOf(String modeId) => switch (modeId) {
+      'k_assembly' => Icons.extension_rounded,
+      'k_word' => Icons.menu_book_rounded,
+      'e_word' => Icons.menu_book_rounded,
+      'm_counting' => Icons.filter_9_plus_rounded,
+      'm_compare' => Icons.balance_rounded,
+      'm_pattern' => Icons.auto_awesome_rounded,
+      'm_arithmetic' => Icons.add_rounded,
+      _ => null,
+    };
+
+/// 세부 메뉴 한 칸 (패널·칩 공용).
+class ModeSelectTile extends StatelessWidget {
+  const ModeSelectTile({
+    super.key,
+    required this.mode,
     required this.selected,
     required this.onTap,
-    this.glyphKey,
-    this.compact = false,
-    this.stacked = false,
+    this.pill = false,
   });
 
-  final String label;
-  final String glyph;
-  final Key? glyphKey;
+  final LearningMode mode;
   final bool selected;
   final VoidCallback onTap;
-  final bool compact;
-  final bool stacked;
+  final bool pill;
 
   @override
   Widget build(BuildContext context) {
-    final Widget badge = _TabGlyph(
-      key: glyphKey,
-      symbol: glyph,
-      selected: selected,
-      boxSize: stacked ? 26 : (compact ? 20 : 22),
-    );
-    final Widget text = Text(
-      label,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: stacked ? 11.5 : (compact ? 13.5 : 15),
-        height: 1.1,
-        fontWeight: FontWeight.w800,
-        color: selected ? Colors.white : AppTheme.navy,
-      ),
-    );
-
     return Material(
-      color: selected ? AppTheme.coral : Colors.white.withValues(alpha: 0.85),
-      borderRadius: BorderRadius.circular(18),
+      key: ValueKey<String>('mode-tile-${mode.id}'),
+      color: selected
+          ? AppTheme.coral
+          : Colors.white.withValues(alpha: 0.85),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
-          padding: stacked
-              ? const EdgeInsets.symmetric(horizontal: 2, vertical: 7)
-              : EdgeInsets.symmetric(
-                  horizontal: compact ? 4 : 14,
-                  vertical: compact ? 9 : 10,
-                ),
-          child: stacked
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    badge,
-                    const SizedBox(height: 3),
-                    text,
-                  ],
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    badge,
-                    const SizedBox(width: 5),
-                    Flexible(child: text),
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 탭 앞에 붙는 한글·숫자 아이콘.
-///
-/// Material의 영문 아이콘(`abc`, `Tt`) 대신 그 탭에서 배우는 글자 모양을
-/// 작은 둥근 배지에 담아, 이름이 잘려도 무슨 탭인지 알아보게 한다.
-class _TabGlyph extends StatelessWidget {
-  const _TabGlyph({
-    super.key,
-    required this.symbol,
-    required this.selected,
-    required this.boxSize,
-  });
-
-  final String symbol;
-  final bool selected;
-  final double boxSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool multi = symbol.length > 1;
-    return Container(
-      width: boxSize,
-      height: boxSize,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: selected
-            ? Colors.white.withValues(alpha: 0.95)
-            : AppTheme.coral.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(boxSize * 0.3),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: boxSize * (multi ? 0.14 : 0.08),
-        ),
-        child: FittedBox(
-          fit: BoxFit.contain,
-          child: Text(
-            symbol,
-            style: TextStyle(
-              fontSize: multi ? boxSize * 0.6 : boxSize * 0.78,
-              height: 1,
-              fontWeight: FontWeight.w900,
-              letterSpacing: multi ? -0.8 : 0,
-              color: selected ? AppTheme.coralDeep : AppTheme.navy,
-            ),
+          padding: EdgeInsets.symmetric(
+            horizontal: pill ? 10 : 6,
+            vertical: pill ? 8 : 7,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlyphTile extends StatelessWidget {
-  const _GlyphTile({
-    required this.glyph,
-    required this.selected,
-    required this.stars,
-    required this.onTap,
-  });
-
-  final GlyphDefinition glyph;
-  final bool selected;
-  final int stars;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? AppTheme.coral.withValues(alpha: 0.12)
-          : Colors.white.withValues(alpha: 0.8),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? AppTheme.coral : const Color(0xFFEDF1F7),
-              width: selected ? 2 : 1,
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
+          child: Row(
+            mainAxisSize: pill ? MainAxisSize.min : MainAxisSize.max,
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Text(
-                glyph.symbol,
-                style: TextStyle(
-                  fontSize: glyph.symbol.length > 1
-                      ? 21
-                      : glyph.category == GlyphCategory.number
-                      ? 24
-                      : 26,
-                  fontWeight: FontWeight.w900,
-                  color: selected ? AppTheme.coralDeep : AppTheme.navy,
+              Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.95)
+                      : AppTheme.coral.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(7),
                 ),
+                child: modeIconOf(mode.id) != null
+                    ? Icon(
+                        modeIconOf(mode.id),
+                        size: 14,
+                        color: selected ? AppTheme.coralDeep : AppTheme.navy,
+                      )
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Text(
+                            mode.badge,
+                            style: TextStyle(
+                              fontSize: mode.badge.length > 1 ? 10 : 13,
+                              height: 1,
+                              fontWeight: FontWeight.w900,
+                              color: selected
+                                  ? AppTheme.coralDeep
+                                  : AppTheme.navy,
+                            ),
+                          ),
+                        ),
+                      ),
               ),
-              const SizedBox(height: 3),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List<Widget>.generate(
-                  3,
-                  (index) => Icon(
-                    index < stars
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    size: 10,
-                    color: index < stars
-                        ? AppTheme.sun
-                        : const Color(0xFFDDE3EC),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  mode.shortLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? Colors.white : AppTheme.navy,
                   ),
                 ),
               ),
@@ -1510,7 +1704,8 @@ class _GlyphTile extends StatelessWidget {
   }
 }
 
-/// 숫자 탭에서 1~10, 11~20 … 구간을 고르는 작은 칩.
+// ---------------------------------------------------------------- 작은 조각들
+
 class _RangeChip extends StatelessWidget {
   const _RangeChip({
     required this.label,
@@ -1552,49 +1747,222 @@ class _RangeChip extends StatelessWidget {
   }
 }
 
-class _RoundAction extends StatelessWidget {
-  const _RoundAction({
+class _PanelNote extends StatelessWidget {
+  const _PanelNote({
     required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
+    required this.title,
+    required this.body,
   });
 
   final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
+  final String title;
+  final String body;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: color.withValues(alpha: 0.28)),
-          ),
-          child: Row(
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3D6),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
             children: <Widget>[
-              Icon(icon, size: 19, color: color),
+              Icon(icon, size: 17, color: AppTheme.coralDeep),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: color,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF7A4A12),
+                  ),
                 ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 12.5,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF7A4A12),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+class _StarsSummary extends StatelessWidget {
+  const _StarsSummary({
+    required this.label,
+    required this.count,
+    required this.total,
+  });
+
+  final String label;
+  final int count;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4F8FF),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.star_rounded, color: AppTheme.sun, size: 18),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '$label $count/$total',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.softNavy,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuizInfoCard extends StatelessWidget {
+  const _QuizInfoCard({
+    required this.title,
+    required this.icon,
+    required this.manager,
+    required this.mode,
+    required this.tips,
+  });
+
+  final String title;
+  final IconData icon;
+  final ProgressManager manager;
+  final LearningMode mode;
+  final List<String> tips;
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = switch (mode.kind) {
+      ModeKind.soundQuiz => QuizData.soundQuiz.map((item) => item.id).toList(),
+      ModeKind.counting => QuizData.counting.map((item) => item.id).toList(),
+      ModeKind.comparing => QuizData.compare.map((item) => item.id).toList(),
+      ModeKind.pattern => QuizData.patterns.map((item) => item.id).toList(),
+      ModeKind.arithmetic => QuizData.arithmetic.map((item) => item.id).toList(),
+      _ => const <String>[],
+    };
+    final solved = ids
+        .where((id) => manager.starsFor(QuizData.progressId(mode.id, id)) > 0)
+        .length;
+    return _InfoCard(
+      title: title,
+      children: <Widget>[
+        _PanelNote(icon: icon, title: mode.label, body: mode.description),
+        const SizedBox(height: 10),
+        _StarsSummary(label: '맞힌 문제', count: solved, total: ids.length),
+        const SizedBox(height: 10),
+        for (final tip in tips)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Padding(
+                  padding: EdgeInsets.only(top: 3),
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    size: 15,
+                    color: AppTheme.teal,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    tip,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.softNavy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 4),
+        Row(
+          children: <Widget>[
+            const Icon(Icons.star_rounded, color: AppTheme.sun, size: 20),
+            const SizedBox(width: 4),
+            Text(
+              '내 별 ${manager.totalStars()}개',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.softNavy,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

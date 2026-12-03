@@ -5,7 +5,10 @@ enum GlyphCategory {
   consonant('한글 자음'),
   vowel('한글 모음'),
   syllable('가나다'),
-  number('숫자 1~99');
+  number('숫자 1~99'),
+  alphabet('알파벳'),
+  shape('도형'),
+  composed('자모 조립');
 
   const GlyphCategory(this.label);
   final String label;
@@ -88,14 +91,19 @@ class GlyphDefinition {
     required this.category,
     required this.strokes,
     required this.tip,
+    this.speakAs,
+    this.language = koreanLanguage,
   });
+
+  static const String koreanLanguage = 'ko-KR';
+  static const String englishLanguage = 'en-US';
 
   final String id;
 
-  /// 화면에 크게 보여 줄 글자 (ㄱ, 1, 10 ...)
+  /// 화면에 크게 보여 줄 글자 (ㄱ, 1, 10, A, APPLE ...)
   final String symbol;
 
-  /// 읽는 이름 (기역, 일 ...)
+  /// 읽는 이름 (기역, 일, Apple ...)
   final String name;
 
   final GlyphCategory category;
@@ -103,6 +111,19 @@ class GlyphDefinition {
 
   /// 획 전체를 한 문장으로 안내하는 말
   final String tip;
+
+  /// 소리로 읽을 때 쓸 글자. 없으면 [name] 을 그대로 읽는다.
+  ///
+  /// 알파벳은 화면 이름이 '에이'지만 영어 음성으로는 'A'를 읽어야 하므로 따로 둔다.
+  final String? speakAs;
+
+  /// 읽어 줄 말의 언어. 영어 글자는 [englishLanguage].
+  final String language;
+
+  /// 음성으로 읽을 글자.
+  String get spokenText => speakAs ?? name;
+
+  bool get isEnglish => language == englishLanguage;
 
   int get strokeCount => strokes.length;
 }

@@ -142,20 +142,28 @@ void main() {
           <String>['니은', '기역']);
     });
 
-    testWidgets('탭을 바꾸면 그 탭의 첫 글자를 읽는다', (tester) async {
+    testWidgets('과목·메뉴를 바꾸면 그 메뉴의 첫 글자를 읽는다', (tester) async {
       final engine = await pumpApp(tester);
 
-      await tester.tap(find.text('숫자'));
+      // 과목을 수학으로 바꾸면 숫자 메뉴의 첫 글자(일)를 읽는다.
+      await tester.tap(find.text('수학'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('일'), findsOneWidget);
       expect(engine.spoken.map((item) => item.text).toList(), <String>['일']);
 
+      // 다시 국어로 돌아오면 자음 첫 글자(기역)를 읽는다.
+      await tester.tap(find.text('국어'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(engine.spoken.map((item) => item.text).toList(),
+          <String>['일', '기역']);
+
       await tester.tap(find.text('모음'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(engine.spoken.map((item) => item.text).toList(),
-          <String>['일', '아']);
+          <String>['일', '기역', '아']);
     });
 
     testWidgets('소리 엔진이 없어도(조용한 기본값) 화면은 그대로 동작한다',

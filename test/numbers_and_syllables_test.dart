@@ -12,6 +12,13 @@ import 'package:kids_trace_app/theme/app_theme.dart';
 import 'package:kids_trace_app/widgets/tracing_board.dart';
 
 void main() {
+  /// 과목 탭을 눌러 수학으로 간다 (수학 세부 메뉴가 보이게).
+  Future<void> openMath(WidgetTester tester) async {
+    await tester.tap(find.text('수학'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
   Future<ProgressManager> pumpApp(
     WidgetTester tester, {
     Size size = const Size(1280, 800),
@@ -72,6 +79,7 @@ void main() {
   group('숫자 1~99', () {
     testWidgets('숫자 탭에 10개 구간 칩이 있고 11~20을 고르면 11부터 시작한다', (tester) async {
       await pumpApp(tester);
+      await openMath(tester);
       await tester.tap(find.text('숫자'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -91,6 +99,7 @@ void main() {
 
     testWidgets('구간 칩을 끝까지 밀면 91~99를 골라 99를 쓸 수 있다', (tester) async {
       await pumpApp(tester);
+      await openMath(tester);
       await tester.tap(find.text('숫자'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -117,6 +126,7 @@ void main() {
 
     testWidgets('99를 끝까지 그으면 축하 팝업이 뜨고 X로 닫으면 99에 머문다', (tester) async {
       final manager = await pumpApp(tester);
+      await openMath(tester);
       await tester.tap(find.text('숫자'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -144,7 +154,8 @@ void main() {
 
     testWidgets('숫자 탭 진도는 99자 기준으로 센다', (tester) async {
       await pumpApp(tester, size: const Size(800, 1280));
-      await tester.tap(find.text('숫자 1~99'));
+      await openMath(tester);
+      await tester.tap(find.text('숫자'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('0/99 글자 완성'), findsOneWidget);

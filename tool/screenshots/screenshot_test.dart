@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kids_trace_app/data/alphabet_data.dart';
 import 'package:kids_trace_app/data/glyph_data.dart';
 import 'package:kids_trace_app/engine/tracing_engine.dart';
 import 'package:kids_trace_app/models/glyph.dart';
@@ -59,6 +60,18 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 900));
     return manager;
+  }
+
+  /// 과목 탭 → 세부 메뉴 순서로 화면을 연다.
+  Future<void> openMode(
+    WidgetTester tester,
+    String subject,
+    String mode,
+  ) async {
+    await tester.tap(find.text(subject));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text(mode));
+    await tester.pump(const Duration(milliseconds: 400));
   }
 
   Rect boardRect(WidgetTester tester) {
@@ -146,8 +159,7 @@ void main() {
 
   testWidgets('05 숫자 탭', (tester) async {
     await pump(tester, const Size(1280, 800));
-    await tester.tap(find.text('숫자'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await openMode(tester, '수학', '숫자');
     await tester.tap(find.text('7'));
     await tester.pump(const Duration(milliseconds: 400));
     await expectLater(
@@ -180,8 +192,7 @@ void main() {
 
   testWidgets('09 숫자 1~99 구간 칩', (tester) async {
     await pump(tester, const Size(1280, 800));
-    await tester.tap(find.text('숫자'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await openMode(tester, '수학', '숫자');
     await expectLater(
       find.byType(Scaffold),
       matchesGoldenFile('goldens/09-numbers-1-99-ranges.png'),
@@ -200,8 +211,7 @@ void main() {
 
   testWidgets('11 두 자리 숫자 99', (tester) async {
     await pump(tester, const Size(1280, 800));
-    await tester.tap(find.text('숫자'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await openMode(tester, '수학', '숫자');
     await tester.drag(find.text('1~10'), const Offset(-700, 0));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('91~99'));
@@ -216,8 +226,7 @@ void main() {
 
   testWidgets('12 폰 폭 숫자 탭', (tester) async {
     await pump(tester, const Size(390, 844));
-    await tester.tap(find.text('숫자'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await openMode(tester, '수학', '숫자');
     await expectLater(
       find.byType(Scaffold),
       matchesGoldenFile('goldens/12-phone-numbers.png'),
@@ -232,6 +241,125 @@ void main() {
     await expectLater(
       find.byType(Scaffold),
       matchesGoldenFile('goldens/07-progress-stars.png'),
+    );
+  });
+
+  testWidgets('13 영어 알파벳 A 따라쓰기', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '영어', '알파벳');
+    final glyph = AlphabetData.byId('en_a')!;
+    final rect = boardRect(tester);
+    await traceStroke(tester, rect, glyph.strokes.first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/13-english-alphabet-a.png'),
+    );
+  });
+
+  testWidgets('14 영어 기초 단어 Apple', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '영어', '단어');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/14-english-word-apple.png'),
+    );
+  });
+
+  testWidgets('15 자모 조립 (ㄴ + ㅓ = 너)', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '국어', '조립');
+    await tester.tap(find.byKey(const ValueKey<String>('jamo-c_nieun')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const ValueKey<String>('jamo-v_eo')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/15-jamo-assembly.png'),
+    );
+  });
+
+  testWidgets('16 국어 낱말 익히기 (사과)', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '국어', '단어');
+    expect(find.text('사과'), findsWidgets);
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/16-korean-word-apple.png'),
+    );
+  });
+
+  testWidgets('17 소리 퀴즈', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '국어', '퀴즈');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/17-sound-quiz.png'),
+    );
+  });
+
+  testWidgets('18 수 세기', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '수학', '세기');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/18-counting.png'),
+    );
+  });
+
+  testWidgets('19 많고 적음', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '수학', '비교');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/19-compare.png'),
+    );
+  });
+
+  testWidgets('20 규칙 찾기', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '수학', '규칙');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/20-pattern.png'),
+    );
+  });
+
+  testWidgets('21 도형 그리기 (세모)', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '수학', '도형');
+    await tester.tap(find.text('△'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/21-shape-triangle.png'),
+    );
+  });
+
+  testWidgets('22 가르기·모으기', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '수학', '더하기');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/22-arithmetic.png'),
+    );
+  });
+
+  testWidgets('23 폰 폭 영어 단어', (tester) async {
+    await pump(tester, const Size(390, 844));
+    await openMode(tester, '영어', '단어');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/23-phone-english-word.png'),
+    );
+  });
+
+  testWidgets('24 폰 폭 수 세기', (tester) async {
+    await pump(tester, const Size(390, 844));
+    await openMode(tester, '수학', '세기');
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/24-phone-counting.png'),
     );
   });
 }

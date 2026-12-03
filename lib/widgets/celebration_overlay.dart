@@ -15,6 +15,8 @@ class CelebrationOverlay extends StatefulWidget {
     required this.onNext,
     required this.onRetry,
     required this.onClose,
+    this.detail,
+    this.nextLabel = '다음 글자',
   });
 
   final String symbol;
@@ -26,6 +28,12 @@ class CelebrationOverlay extends StatefulWidget {
 
   /// 팝업만 닫는다. 글자를 옮기거나 획을 지우지 않는다.
   final VoidCallback onClose;
+
+  /// 획수 대신 보여 줄 설명 (퀴즈 정답 등). 없으면 `기역 · 기역  1획 완성!`
+  final String? detail;
+
+  /// 오른쪽 버튼 이름
+  final String nextLabel;
 
   @override
   State<CelebrationOverlay> createState() => _CelebrationOverlayState();
@@ -162,7 +170,9 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
               ),
               const SizedBox(height: 6),
               Text(
-                '${widget.symbol} · ${widget.name}  ${widget.strokeCount}획 완성!',
+                widget.detail ??
+                    '${widget.symbol} · ${widget.name}  ${widget.strokeCount}획 완성!',
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
@@ -231,9 +241,9 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
                         ),
                       ),
                       icon: const Icon(Icons.arrow_forward_rounded),
-                      label: const Text(
-                        '다음 글자',
-                        style: TextStyle(
+                      label: Text(
+                        widget.nextLabel,
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
