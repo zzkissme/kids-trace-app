@@ -179,7 +179,7 @@ class _SoundQuizViewState
                 height: cellHeight,
                 child: ChoiceTile(
                   label: option.label,
-                  labelSize: 58,
+                  labelSize: 72,
                   state: stateOf(
                     option.id,
                     isAnswer: option.id == item.answerId,

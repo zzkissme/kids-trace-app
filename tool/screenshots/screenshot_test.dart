@@ -279,6 +279,17 @@ void main() {
     );
   });
 
+  testWidgets('15b 자모 조립 (ㄱ + ㅗ = 고, 가로 모음)', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await openMode(tester, '국어', '조립');
+    await tester.tap(find.byKey(const ValueKey<String>('jamo-v_o')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/15b-jamo-assembly-go.png'),
+    );
+  });
+
   testWidgets('16 국어 낱말 익히기 (사과)', (tester) async {
     await pump(tester, const Size(1280, 800));
     await openMode(tester, '국어', '단어');
