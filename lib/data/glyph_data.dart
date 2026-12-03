@@ -41,15 +41,17 @@ class GlyphData {
     _glyph('c_rieul', 'ㄹ', '리을', GlyphCategory.consonant, 'ㄱ 모양, 가운데 가로, ㄴ 모양!', [
       _polyline(const [Offset(0.22, 0.22), Offset(0.78, 0.22), Offset(0.78, 0.5)],
           hint: 'ㄱ 모양으로!'),
-      _polyline(const [Offset(0.78, 0.5), Offset(0.22, 0.5)], hint: '가운데 가로로!'),
-      _polyline(const [Offset(0.22, 0.5), Offset(0.22, 0.78), Offset(0.8, 0.78)],
+      _polyline(const [Offset(0.22, 0.5), Offset(0.78, 0.5)],
+          hint: '가운데 가로, 왼쪽에서 오른쪽으로!'),
+      _polyline(const [Offset(0.22, 0.5), Offset(0.22, 0.78), Offset(0.78, 0.78)],
           hint: 'ㄴ 모양으로!'),
     ]),
     _glyph('c_mieum', 'ㅁ', '미음', GlyphCategory.consonant, '왼쪽 세로, ㄱ 모양, 아래 가로!', [
       _polyline(const [Offset(0.24, 0.22), Offset(0.24, 0.78)], hint: '왼쪽 세로로!'),
       _polyline(const [Offset(0.24, 0.22), Offset(0.78, 0.22), Offset(0.78, 0.78)],
           hint: '가로로 긋고 아래로!'),
-      _polyline(const [Offset(0.78, 0.78), Offset(0.24, 0.78)], hint: '아래 가로로 닫기!'),
+      _polyline(const [Offset(0.24, 0.78), Offset(0.78, 0.78)],
+          hint: '아래 가로, 왼쪽에서 오른쪽으로!'),
     ]),
     _glyph('c_bieup', 'ㅂ', '비읍', GlyphCategory.consonant, '두 세로, 가운데 가로, 아래 가로!', [
       _polyline(const [Offset(0.24, 0.22), Offset(0.24, 0.8)], hint: '왼쪽 세로로!'),

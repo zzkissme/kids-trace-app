@@ -94,6 +94,8 @@ class TracingPainter extends CustomPainter {
   }
 
   void _paintGuides(Canvas canvas, Rect rect, double unit) {
+    // 뱃지끼리 겹치지 않도록 이미 놓은 자리를 기억해 둔다.
+    final badgeCenters = <Offset>[];
     for (var i = 0; i < glyph.strokes.length; i++) {
       final geometry = geometries[i];
       final path = _pathFromGeometry(geometry, rect);
@@ -138,7 +140,8 @@ class TracingPainter extends CustomPainter {
       );
 
       if (!isDone) {
-        _paintStrokeBadge(canvas, rect, unit, geometry, i, isCurrent);
+        _paintStrokeBadge(
+            canvas, rect, unit, geometry, i, isCurrent, badgeCenters);
       } else {
         _paintDoneMark(canvas, rect, unit, geometry);
       }
@@ -146,13 +149,24 @@ class TracingPainter extends CustomPainter {
   }
 
   void _paintStrokeBadge(Canvas canvas, Rect rect, double unit,
-      StrokeGeometry geometry, int index, bool isCurrent) {
+      StrokeGeometry geometry, int index, bool isCurrent,
+      List<Offset> badgeCenters) {
     final startPx = _toPx(geometry.start, rect);
     final tangent = geometry.tangentAt(0);
     final direction = Offset(tangent.dx, tangent.dy * 0.4);
-    final badgeCenter =
+    var badgeCenter =
         startPx - direction * (unit * 0.055) + const Offset(-2, -2);
     final radius = unit * (isCurrent ? 0.048 : 0.038);
+    // 두 획이 같은 점에서 시작하면(ㄹ 2·3획, ㅈ의 두 삐침 등) 앞 뱃지와 겹치므로
+    // 획이 시작하는 자리에서 비껴 위·왼쪽으로 조금씩 밀어 둔다.
+    var tries = 0;
+    while (tries < 4 &&
+        badgeCenters.any((placed) =>
+            (placed - badgeCenter).distance < radius * 2.2)) {
+      badgeCenter += Offset(-radius * 1.7, -radius * 1.1);
+      tries++;
+    }
+    badgeCenters.add(badgeCenter);
     final scale = isCurrent ? 1 + 0.08 * math.sin(pulse * math.pi * 2) : 1.0;
 
     if (isCurrent) {
