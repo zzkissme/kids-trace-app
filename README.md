@@ -18,6 +18,10 @@
 | --- | --- | --- |
 | ![ㄹ](tool/screenshots/goldens/04-multi-stroke-rieul.png) | ![숫자](tool/screenshots/goldens/05-numbers-seven.png) | ![모음](tool/screenshots/goldens/08-vowel-a.png) |
 
+| 숫자 1~99 | 가나다 |
+| --- | --- |
+| ![숫자 99](tool/screenshots/goldens/11-number-99.png) | ![가나다](tool/screenshots/goldens/10-syllables-ga.png) |
+
 | 진도 | 세로 화면 |
 | --- | --- |
 | ![별](tool/screenshots/goldens/07-progress-stars.png) | ![세로](tool/screenshots/goldens/06-portrait.png) |
@@ -121,7 +125,7 @@ test/
   widget_test.dart              화면 전환(자음·모음·숫자 탭)·레이아웃(가로/세로) 스모크 테스트
 tool/screenshots/
   screenshot_test.dart          골든 이미지(스크린샷) 생성 스크립트
-  goldens/*.png                 생성된 스크린샷 8장
+  goldens/*.png                 생성된 스크린샷 12장
 ```
 
 ## 4. 실행 방법
@@ -165,7 +169,7 @@ flutter build web --release
 | `dart analyze` | **오류 0 · 경고 0 · 정보 0** (`No issues found!`) |
 | `flutter test` | **80개 전부 통과** (데이터·획 방향·숫자 1~99·가나다·판정·진도·드래그 흐름·레이아웃·음성 읽기·축하 팝업 클릭·닫기) |
 | `flutter build web --release` | **성공** (`build/web`) |
-| 스크린샷 | `tool/screenshots/goldens/` 8장 생성 (1280×800 / 800×1280) |
+| 스크린샷 | `tool/screenshots/goldens/` 12장 생성 (1280×800 / 800×1280 / 390×844) |
 
 테스트가 확인하는 것:
 

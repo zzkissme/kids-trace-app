@@ -412,13 +412,14 @@ class GlyphData {
   /// 숫자 1~99. 한 자리 숫자는 초1 수학 '9까지의 수' 쓰기 지도 관행을 따랐다.
   /// (0·6·8·9는 위에서 왼쪽으로 한 번에, 4·5는 두 획, 7은 가로 + 삐침)
   ///
-  /// 두 자리 숫자는 같은 한 자리 모양을 가로로만 0.44배 줄여, 십의 자리를 왼쪽
-  /// (x 0.02~0.40), 일의 자리를 오른쪽(x 0.54~0.92)에 나란히 놓는다. 세로 길이는
-  /// 한 자리와 같게 두어 두 자리도 한 화면에서 여유 있게 따라 쓸 수 있다.
+  /// 두 자리 숫자는 같은 한 자리 모양을 가로 0.55배·세로 0.85배로 줄여, 십의 자리를
+  /// 왼쪽(x 0.14~0.46), 일의 자리를 오른쪽(x 0.64~0.96)에 나란히 놓는다. 두 자리도
+  /// 글자 비율을 지키면서 한 화면에서 여유 있게 따라 쓸 수 있는 크기다.
   static final List<GlyphDefinition> numbers = _buildNumbers();
 
-  /// 두 자리 숫자에서 한 자리 숫자를 가로로 줄이는 비율.
-  static const double _twoDigitScale = 0.44;
+  /// 두 자리 숫자에서 한 자리 숫자를 줄이는 비율 (가로·세로).
+  static const double _twoDigitScaleX = 0.55;
+  static const double _twoDigitScaleY = 0.85;
 
   static List<GlyphDefinition> _buildNumbers() {
     return <GlyphDefinition>[
@@ -436,16 +437,20 @@ class GlyphData {
       strokes.addAll(
         _digitStrokes(
           tens,
-          scale: _twoDigitScale,
-          xOffset: 0.02,
+          scaleX: _twoDigitScaleX,
+          scaleY: _twoDigitScaleY,
+          xOffset: 0.03,
+          yOffset: 0.06,
           hintPrefix: '십의 자리 $tens, ',
         ),
       );
       strokes.addAll(
         _digitStrokes(
           ones,
-          scale: _twoDigitScale,
-          xOffset: 0.54,
+          scaleX: _twoDigitScaleX,
+          scaleY: _twoDigitScaleY,
+          xOffset: 0.53,
+          yOffset: 0.06,
           hintPrefix: '일의 자리 $ones, ',
         ),
       );
@@ -464,16 +469,20 @@ class GlyphData {
   /// 한 자리 숫자의 획을 필요하면 가로로 줄이고 옮겨서 돌려준다.
   static List<TraceStroke> _digitStrokes(
     int digit, {
-    double scale = 1,
+    double scaleX = 1,
+    double scaleY = 1,
     double xOffset = 0,
+    double yOffset = 0,
     String hintPrefix = '',
   }) {
     return <TraceStroke>[
       for (final stroke in _digitBase(digit))
         _mapStroke(
           stroke,
-          sx: scale,
+          sx: scaleX,
+          sy: scaleY,
           xOffset: xOffset,
+          yOffset: yOffset,
           hint: '$hintPrefix${stroke.hint}',
         ),
     ];

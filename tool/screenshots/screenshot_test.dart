@@ -198,6 +198,32 @@ void main() {
     );
   });
 
+  testWidgets('11 두 자리 숫자 99', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await tester.tap(find.text('숫자'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.drag(find.text('1~10'), const Offset(-700, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('91~99'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('99'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/11-number-99.png'),
+    );
+  });
+
+  testWidgets('12 폰 폭 숫자 탭', (tester) async {
+    await pump(tester, const Size(390, 844));
+    await tester.tap(find.text('숫자'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/12-phone-numbers.png'),
+    );
+  });
+
   testWidgets('07 진도 별이 쌓인 화면', (tester) async {
     final manager = await pump(tester, const Size(1280, 800));
     await manager.recordLetterCompleted('c_giyeok', strokeCount: 1);

@@ -531,7 +531,11 @@ class _TracingScreenState extends State<TracingScreen> {
       ),
     );
 
-    Widget tabRow({required bool shortLabels, required bool expand}) {
+    Widget tabRow({
+      required bool shortLabels,
+      required bool expand,
+      bool dense = false,
+    }) {
       return Row(
         children: <Widget>[
           for (var i = 0; i < _categoryOptions.length; i++) ...<Widget>[
@@ -543,7 +547,7 @@ class _TracingScreenState extends State<TracingScreen> {
                       ? _categoryOptions[i].shortLabel
                       : _categoryOptions[i].label,
                   icon: _categoryOptions[i].icon,
-                  compact: compact,
+                  compact: compact || dense,
                   selected: _category == _categoryOptions[i].category,
                   onTap: () => _switchCategory(_categoryOptions[i].category),
                 ),
@@ -571,7 +575,7 @@ class _TracingScreenState extends State<TracingScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              tabRow(shortLabels: true, expand: true),
+              tabRow(shortLabels: true, expand: true, dense: true),
               const SizedBox(height: 6),
               Align(alignment: Alignment.centerRight, child: countText),
             ],
