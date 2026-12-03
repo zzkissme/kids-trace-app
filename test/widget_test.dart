@@ -116,4 +116,56 @@ void main() {
     expect(find.text('기역'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('탭 아이콘', () {
+    // (카테고리, 탭에 그릴 글자, 탭 이름)
+    const expected = <(String, String, String)>[
+      ('consonant', 'ㄱ', '자음'),
+      ('vowel', 'ㅏ', '모음'),
+      ('syllable', '가', '가나다'),
+      ('number', '123', '숫자'),
+    ];
+
+    void expectTabGlyphs() {
+      for (final (category, symbol, label) in expected) {
+        final badge = find.byKey(ValueKey<String>('tab-glyph-$category'));
+        expect(badge, findsOneWidget, reason: '$label 탭 아이콘');
+        expect(
+          find.descendant(of: badge, matching: find.text(symbol)),
+          findsOneWidget,
+          reason: '$label 탭은 $symbol 글자로 그린다',
+        );
+      }
+      // 한글·숫자 아이콘으로 바꿨으니 영문 기반 Material 아이콘은 남지 않아야 한다.
+      expect(find.byIcon(Icons.abc_rounded), findsNothing);
+      expect(find.byIcon(Icons.text_fields_rounded), findsNothing);
+      expect(find.byIcon(Icons.pin_rounded), findsNothing);
+    }
+
+    testWidgets('네 탭이 ㄱ·ㅏ·가·123 글자 아이콘으로 보인다', (tester) async {
+      await pumpApp(tester);
+      expectTabGlyphs();
+    });
+
+    testWidgets('폰 폭에서도 네 탭 아이콘과 이름이 잘리지 않고 보인다', (tester) async {
+      await pumpApp(tester, size: const Size(390, 844));
+      expectTabGlyphs();
+      for (final (_, _, label) in expected) {
+        expect(find.text(label), findsOneWidget, reason: '$label 탭 이름');
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('왼쪽 글자 고르기 패널에서도 탭 이름이 그려진다', (tester) async {
+      await pumpApp(tester, size: const Size(1280, 800));
+      // 246px 패널에서도 아이콘 아래에 이름이 보인다.
+      for (final (_, _, label) in expected) {
+        final labelText = find.text(label);
+        expect(labelText, findsOneWidget, reason: '$label 탭 이름');
+        final box = tester.renderObject<RenderBox>(labelText);
+        expect(box.size.width, greaterThan(0), reason: '$label 이름이 그려진다');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

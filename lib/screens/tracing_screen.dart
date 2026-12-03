@@ -484,7 +484,7 @@ class _TracingScreenState extends State<TracingScreen> {
   }
 
   static const List<
-    ({GlyphCategory category, String shortLabel, String label, IconData icon})
+    ({GlyphCategory category, String shortLabel, String label, String glyph})
   >
   _categoryOptions =
       <
@@ -492,32 +492,32 @@ class _TracingScreenState extends State<TracingScreen> {
           GlyphCategory category,
           String shortLabel,
           String label,
-          IconData icon,
+          String glyph,
         })
       >[
         (
           category: GlyphCategory.consonant,
           shortLabel: '자음',
           label: '한글 자음',
-          icon: Icons.abc_rounded,
+          glyph: 'ㄱ',
         ),
         (
           category: GlyphCategory.vowel,
           shortLabel: '모음',
           label: '한글 모음',
-          icon: Icons.linear_scale_rounded,
+          glyph: 'ㅏ',
         ),
         (
           category: GlyphCategory.syllable,
           shortLabel: '가나다',
           label: '가나다',
-          icon: Icons.text_fields_rounded,
+          glyph: '가',
         ),
         (
           category: GlyphCategory.number,
           shortLabel: '숫자',
           label: '숫자 1~99',
-          icon: Icons.pin_rounded,
+          glyph: '123',
         ),
       ];
 
@@ -535,6 +535,7 @@ class _TracingScreenState extends State<TracingScreen> {
       required bool shortLabels,
       required bool expand,
       bool dense = false,
+      bool stacked = false,
     }) {
       return Row(
         children: <Widget>[
@@ -546,7 +547,11 @@ class _TracingScreenState extends State<TracingScreen> {
                   label: shortLabels
                       ? _categoryOptions[i].shortLabel
                       : _categoryOptions[i].label,
-                  icon: _categoryOptions[i].icon,
+                  glyph: _categoryOptions[i].glyph,
+                  glyphKey: ValueKey<String>(
+                    'tab-glyph-${_categoryOptions[i].category.name}',
+                  ),
+                  stacked: stacked,
                   compact: compact || dense,
                   selected: _category == _categoryOptions[i].category,
                   onTap: () => _switchCategory(_categoryOptions[i].category),
@@ -555,7 +560,10 @@ class _TracingScreenState extends State<TracingScreen> {
             else
               _CategoryTab(
                 label: _categoryOptions[i].label,
-                icon: _categoryOptions[i].icon,
+                glyph: _categoryOptions[i].glyph,
+                glyphKey: ValueKey<String>(
+                  'tab-glyph-${_categoryOptions[i].category.name}',
+                ),
                 selected: _category == _categoryOptions[i].category,
                 onTap: () => _switchCategory(_categoryOptions[i].category),
               ),
@@ -565,7 +573,9 @@ class _TracingScreenState extends State<TracingScreen> {
     }
 
     if (compact) {
-      return tabRow(shortLabels: true, expand: true);
+      // 왼쪽 '글자 고르기' 패널은 폭이 좁아 이름이 잘리므로,
+      // 아이콘을 위에, 이름을 아래에 두어 네 탭이 모두 읽히게 한다.
+      return tabRow(shortLabels: true, expand: true, stacked: true);
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1304,20 +1314,43 @@ class _SpeakerButton extends StatelessWidget {
 class _CategoryTab extends StatelessWidget {
   const _CategoryTab({
     required this.label,
-    required this.icon,
+    required this.glyph,
     required this.selected,
     required this.onTap,
+    this.glyphKey,
     this.compact = false,
+    this.stacked = false,
   });
 
   final String label;
-  final IconData icon;
+  final String glyph;
+  final Key? glyphKey;
   final bool selected;
   final VoidCallback onTap;
   final bool compact;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
+    final Widget badge = _TabGlyph(
+      key: glyphKey,
+      symbol: glyph,
+      selected: selected,
+      boxSize: stacked ? 26 : (compact ? 20 : 22),
+    );
+    final Widget text = Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: stacked ? 11.5 : (compact ? 13.5 : 15),
+        height: 1.1,
+        fontWeight: FontWeight.w800,
+        color: selected ? Colors.white : AppTheme.navy,
+      ),
+    );
+
     return Material(
       color: selected ? AppTheme.coral : Colors.white.withValues(alpha: 0.85),
       borderRadius: BorderRadius.circular(18),
@@ -1325,33 +1358,80 @@ class _CategoryTab extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 4 : 14,
-            vertical: compact ? 9 : 10,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                icon,
-                size: compact ? 16 : 20,
-                color: selected ? Colors.white : AppTheme.softNavy,
-              ),
-              const SizedBox(width: 3),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: compact ? 13.5 : 15,
-                    fontWeight: FontWeight.w800,
-                    color: selected ? Colors.white : AppTheme.navy,
-                  ),
+          padding: stacked
+              ? const EdgeInsets.symmetric(horizontal: 2, vertical: 7)
+              : EdgeInsets.symmetric(
+                  horizontal: compact ? 4 : 14,
+                  vertical: compact ? 9 : 10,
                 ),
-              ),
-            ],
+          child: stacked
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    badge,
+                    const SizedBox(height: 3),
+                    text,
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    badge,
+                    const SizedBox(width: 5),
+                    Flexible(child: text),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 탭 앞에 붙는 한글·숫자 아이콘.
+///
+/// Material의 영문 아이콘(`abc`, `Tt`) 대신 그 탭에서 배우는 글자 모양을
+/// 작은 둥근 배지에 담아, 이름이 잘려도 무슨 탭인지 알아보게 한다.
+class _TabGlyph extends StatelessWidget {
+  const _TabGlyph({
+    super.key,
+    required this.symbol,
+    required this.selected,
+    required this.boxSize,
+  });
+
+  final String symbol;
+  final bool selected;
+  final double boxSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool multi = symbol.length > 1;
+    return Container(
+      width: boxSize,
+      height: boxSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: selected
+            ? Colors.white.withValues(alpha: 0.95)
+            : AppTheme.coral.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(boxSize * 0.3),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: boxSize * (multi ? 0.14 : 0.08),
+        ),
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: Text(
+            symbol,
+            style: TextStyle(
+              fontSize: multi ? boxSize * 0.6 : boxSize * 0.78,
+              height: 1,
+              fontWeight: FontWeight.w900,
+              letterSpacing: multi ? -0.8 : 0,
+              color: selected ? AppTheme.coralDeep : AppTheme.navy,
+            ),
           ),
         ),
       ),
