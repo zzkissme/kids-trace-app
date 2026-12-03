@@ -41,6 +41,10 @@ void main() {
       expect(names['v_i'], '이');
       expect(names['n_1'], '일');
       expect(names['n_10'], '십');
+      expect(names['n_21'], '이십일');
+      expect(names['n_99'], '구십구');
+      expect(names['s_ga'], '가');
+      expect(names['s_ha'], '하');
     });
 
     test('한국어(ko-KR) 0.88 속도로 읽는다', () {

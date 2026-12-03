@@ -31,6 +31,9 @@ class _TracingScreenState extends State<TracingScreen> {
   int _restartToken = 0;
   bool _attemptRecorded = false;
 
+  /// 숫자 탭에서 지금 보고 있는 구간의 시작 인덱스 (0 → 1~10, 10 → 11~20 …).
+  int _numberRangeStart = 0;
+
   /// 축하 팝업은 화면 전체 위에 띄운다(글자판 안이 아니라).
   GlyphDefinition? _celebratingGlyph;
   int _celebrationSerial = 0;
@@ -51,11 +54,37 @@ class _TracingScreenState extends State<TracingScreen> {
       switch (category) {
         GlyphCategory.consonant => GlyphData.consonants,
         GlyphCategory.vowel => GlyphData.vowels,
+        GlyphCategory.syllable => GlyphData.syllables,
         GlyphCategory.number => GlyphData.numbers,
       };
 
-  GlyphDefinition get _glyph =>
-      GlyphData.byId(_selectedId) ?? _glyphs.first;
+  /// 숫자 탭은 한 번에 10개(1~10, 11~20 …, 마지막 91~99)만 보여 준다.
+  static const int _numberPageSize = 10;
+
+  /// 지금 화면에 보여 줄 글자들. 숫자 탭에서만 구간으로 잘라 낸다.
+  List<GlyphDefinition> get _visibleGlyphs {
+    final all = _glyphs;
+    if (_category != GlyphCategory.number) return all;
+    final start = _numberRangeStart.clamp(0, all.length - 1);
+    final end = math.min(start + _numberPageSize, all.length);
+    return all.sublist(start, end);
+  }
+
+  /// 고른 숫자가 속한 구간으로 자동 이동한다(이전/다음·팝업의 다음 글자 포함).
+  void _syncNumberRange() {
+    if (_category != GlyphCategory.number) {
+      _numberRangeStart = 0;
+      return;
+    }
+    final index = GlyphData.numbers.indexWhere(
+      (glyph) => glyph.id == _selectedId,
+    );
+    _numberRangeStart = index < 0
+        ? 0
+        : (index ~/ _numberPageSize) * _numberPageSize;
+  }
+
+  GlyphDefinition get _glyph => GlyphData.byId(_selectedId) ?? _glyphs.first;
 
   void _selectGlyph(GlyphDefinition glyph) {
     if (glyph.id == _selectedId) {
@@ -64,6 +93,7 @@ class _TracingScreenState extends State<TracingScreen> {
         _strokeIndex = 0;
         _attemptRecorded = false;
         _celebratingGlyph = null;
+        _syncNumberRange();
       });
       return;
     }
@@ -73,6 +103,7 @@ class _TracingScreenState extends State<TracingScreen> {
       _restartToken++;
       _attemptRecorded = false;
       _celebratingGlyph = null;
+      _syncNumberRange();
     });
     // 카드로 글자를 바꾸면 한 번 읽어 준다. 첫 로딩에서 브라우저가 막아도
     // 엔진이 조용히 넘어가므로 화면에는 영향이 없다.
@@ -90,6 +121,7 @@ class _TracingScreenState extends State<TracingScreen> {
       _restartToken++;
       _attemptRecorded = false;
       _celebratingGlyph = null;
+      _syncNumberRange();
     });
     _speaker.speakGlyph(_glyph);
   }
@@ -133,6 +165,12 @@ class _TracingScreenState extends State<TracingScreen> {
       _celebratingGlyph = glyph;
       _celebrationSerial++;
     });
+  }
+
+  /// 축하 팝업만 조용히 닫는다. 글자는 그대로 두고 완성 화면에 머문다.
+  void _closeCelebration() {
+    if (_celebratingGlyph == null) return;
+    setState(() => _celebratingGlyph = null);
   }
 
   Future<void> _showChildSheet() async {
@@ -188,7 +226,10 @@ class _TracingScreenState extends State<TracingScreen> {
                     icon: const Icon(Icons.person_add_alt_1_rounded),
                     label: const Text(
                       '아이 추가',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -247,7 +288,10 @@ class _TracingScreenState extends State<TracingScreen> {
                                   : const Color(0xFFE3E8F0),
                             ),
                           ),
-                          child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 24),
+                          ),
                         ),
                       ),
                     )
@@ -285,14 +329,16 @@ class _TracingScreenState extends State<TracingScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('따라쓰기 놀이터',
-            style: TextStyle(fontWeight: FontWeight.w900)),
+        title: const Text(
+          '따라쓰기 놀이터',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
         content: const SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                '5살 아이를 위한 한글 자음·모음·숫자 획순 따라쓰기',
+                '5살 아이를 위한 가나다·자음·모음·숫자 1~99 획순 따라쓰기',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 10),
@@ -305,6 +351,15 @@ class _TracingScreenState extends State<TracingScreen> {
               Text(
                 '• 모음은 기본 모음 10자를 세로획 위에서 아래로, 가로획 왼쪽에서 오른쪽 순서로 '
                 '썼습니다. (ㅏ2 ㅑ3 ㅓ2 ㅕ3 ㅗ2 ㅛ3 ㅜ2 ㅠ3 ㅡ1 ㅣ1)',
+              ),
+              SizedBox(height: 8),
+              SizedBox(height: 8),
+              Text(
+                '• 가나다는 자음 획을 순서대로 다 쓴 뒤 ㅏ 세로획 → ㅏ 가로획을 그어 완성합니다. (가나다라마바사아자차카타파하 14자)',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 숫자는 1~99까지 99자입니다. 두 자리 숫자는 십의 자리를 왼쪽, 일의 자리를 오른쪽에 놓고 씁니다.',
               ),
               SizedBox(height: 8),
               Text(
@@ -344,7 +399,11 @@ class _TracingScreenState extends State<TracingScreen> {
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: <Color>[AppTheme.cream, AppTheme.mint, AppTheme.sky],
+                      colors: <Color>[
+                        AppTheme.cream,
+                        AppTheme.mint,
+                        AppTheme.sky,
+                      ],
                     ),
                   ),
                   child: SafeArea(
@@ -372,13 +431,15 @@ class _TracingScreenState extends State<TracingScreen> {
               if (_celebratingGlyph != null)
                 CelebrationOverlay(
                   key: ValueKey<String>(
-                      'celebration-${_celebratingGlyph!.id}-$_celebrationSerial'),
+                    'celebration-${_celebratingGlyph!.id}-$_celebrationSerial',
+                  ),
                   symbol: _celebratingGlyph!.symbol,
                   name: _celebratingGlyph!.name,
                   stars: _manager.starsFor(_celebratingGlyph!.id),
                   strokeCount: _celebratingGlyph!.strokeCount,
                   onNext: _nextGlyph,
                   onRetry: _restart,
+                  onClose: _closeCelebration,
                 ),
             ],
           ),
@@ -409,6 +470,10 @@ class _TracingScreenState extends State<TracingScreen> {
       child: Column(
         children: <Widget>[
           _buildCategoryTabs(),
+          if (_category == GlyphCategory.number) ...<Widget>[
+            const SizedBox(height: 8),
+            _buildNumberRangeChips(),
+          ],
           const SizedBox(height: 10),
           SizedBox(height: 86, child: _buildGlyphStrip()),
           const SizedBox(height: 10),
@@ -418,68 +483,152 @@ class _TracingScreenState extends State<TracingScreen> {
     );
   }
 
-  static const List<({
-    GlyphCategory category,
-    String shortLabel,
-    String label,
-    IconData icon,
-  })> _categoryOptions = <({
-    GlyphCategory category,
-    String shortLabel,
-    String label,
-    IconData icon,
-  })>[
-    (
-      category: GlyphCategory.consonant,
-      shortLabel: '자음',
-      label: '한글 자음',
-      icon: Icons.abc_rounded,
-    ),
-    (
-      category: GlyphCategory.vowel,
-      shortLabel: '모음',
-      label: '한글 모음',
-      icon: Icons.linear_scale_rounded,
-    ),
-    (
-      category: GlyphCategory.number,
-      shortLabel: '숫자',
-      label: '숫자 123',
-      icon: Icons.pin_rounded,
-    ),
-  ];
+  static const List<
+    ({GlyphCategory category, String shortLabel, String label, IconData icon})
+  >
+  _categoryOptions =
+      <
+        ({
+          GlyphCategory category,
+          String shortLabel,
+          String label,
+          IconData icon,
+        })
+      >[
+        (
+          category: GlyphCategory.consonant,
+          shortLabel: '자음',
+          label: '한글 자음',
+          icon: Icons.abc_rounded,
+        ),
+        (
+          category: GlyphCategory.vowel,
+          shortLabel: '모음',
+          label: '한글 모음',
+          icon: Icons.linear_scale_rounded,
+        ),
+        (
+          category: GlyphCategory.syllable,
+          shortLabel: '가나다',
+          label: '가나다',
+          icon: Icons.text_fields_rounded,
+        ),
+        (
+          category: GlyphCategory.number,
+          shortLabel: '숫자',
+          label: '숫자 1~99',
+          icon: Icons.pin_rounded,
+        ),
+      ];
 
   Widget _buildCategoryTabs({bool compact = false}) {
-    return Row(
-      children: <Widget>[
-        for (var i = 0; i < _categoryOptions.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            flex: compact ? 1 : 0,
-            child: _CategoryTab(
-              label: compact
-                  ? _categoryOptions[i].shortLabel
-                  : _categoryOptions[i].label,
-              icon: _categoryOptions[i].icon,
-              compact: compact,
-              selected: _category == _categoryOptions[i].category,
-              onTap: () => _switchCategory(_categoryOptions[i].category),
-            ),
-          ),
-        ],
-        if (!compact) ...<Widget>[
-          const Spacer(),
-          Text(
-            '${_manager.completedLetters(letterIds: _glyphs.map((g) => g.id))}/${_glyphs.length} 글자 완성',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.softNavy,
-            ),
-          ),
-        ],
-      ],
+    final countText = Text(
+      '${_manager.completedLetters(letterIds: _glyphs.map((g) => g.id))}/${_glyphs.length} 글자 완성',
+      style: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        color: AppTheme.softNavy,
+      ),
     );
+
+    Widget tabRow({required bool shortLabels, required bool expand}) {
+      return Row(
+        children: <Widget>[
+          for (var i = 0; i < _categoryOptions.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 8),
+            if (expand)
+              Expanded(
+                child: _CategoryTab(
+                  label: shortLabels
+                      ? _categoryOptions[i].shortLabel
+                      : _categoryOptions[i].label,
+                  icon: _categoryOptions[i].icon,
+                  compact: compact,
+                  selected: _category == _categoryOptions[i].category,
+                  onTap: () => _switchCategory(_categoryOptions[i].category),
+                ),
+              )
+            else
+              _CategoryTab(
+                label: _categoryOptions[i].label,
+                icon: _categoryOptions[i].icon,
+                selected: _category == _categoryOptions[i].category,
+                onTap: () => _switchCategory(_categoryOptions[i].category),
+              ),
+          ],
+        ],
+      );
+    }
+
+    if (compact) {
+      return tabRow(shortLabels: true, expand: true);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 폰 폭에서는 긴 탭 이름이 넘치므로 짧은 이름으로 한 줄에 넣고,
+        // 완성 수는 아래 줄 오른쪽에 둔다.
+        if (constraints.maxWidth < 700) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              tabRow(shortLabels: true, expand: true),
+              const SizedBox(height: 6),
+              Align(alignment: Alignment.centerRight, child: countText),
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            tabRow(shortLabels: false, expand: false),
+            const Spacer(),
+            countText,
+          ],
+        );
+      },
+    );
+  }
+
+  /// 숫자 탭에서 10개씩 구간을 골라 넘기는 칩 (1~10 … 91~99).
+  Widget _buildNumberRangeChips() {
+    if (_category != GlyphCategory.number) return const SizedBox.shrink();
+    final starts = <int>[
+      for (
+        var start = 0;
+        start < GlyphData.numbers.length;
+        start += _numberPageSize
+      )
+        start,
+    ];
+    return SizedBox(
+      height: 32,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: starts.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final start = starts[index];
+          final end = math.min(
+            start + _numberPageSize,
+            GlyphData.numbers.length,
+          );
+          return _RangeChip(
+            label: '${start + 1}~$end',
+            selected: _numberRangeStart == start,
+            onTap: () => _jumpToNumberRange(start),
+          );
+        },
+      ),
+    );
+  }
+
+  void _jumpToNumberRange(int start) {
+    final first = GlyphData.numbers[start];
+    if (first.id == _selectedId) {
+      setState(() => _numberRangeStart = start);
+      return;
+    }
+    _selectGlyph(first);
   }
 
   Widget _buildPickerPanel() {
@@ -502,6 +651,10 @@ class _TracingScreenState extends State<TracingScreen> {
           ),
           const SizedBox(height: 10),
           _buildCategoryTabs(compact: true),
+          if (_category == GlyphCategory.number) ...<Widget>[
+            const SizedBox(height: 8),
+            _buildNumberRangeChips(),
+          ],
           const SizedBox(height: 12),
           Expanded(
             child: GridView.builder(
@@ -512,12 +665,12 @@ class _TracingScreenState extends State<TracingScreen> {
                 crossAxisSpacing: 8,
                 childAspectRatio: 0.92,
               ),
-              itemCount: _glyphs.length,
+              itemCount: _visibleGlyphs.length,
               itemBuilder: (context, index) => _GlyphTile(
-                glyph: _glyphs[index],
-                selected: _glyphs[index].id == _selectedId,
-                stars: _manager.starsFor(_glyphs[index].id),
-                onTap: () => _selectGlyph(_glyphs[index]),
+                glyph: _visibleGlyphs[index],
+                selected: _visibleGlyphs[index].id == _selectedId,
+                stars: _manager.starsFor(_visibleGlyphs[index].id),
+                onTap: () => _selectGlyph(_visibleGlyphs[index]),
               ),
             ),
           ),
@@ -530,15 +683,15 @@ class _TracingScreenState extends State<TracingScreen> {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 2),
-      itemCount: _glyphs.length,
+      itemCount: _visibleGlyphs.length,
       separatorBuilder: (_, _) => const SizedBox(width: 8),
       itemBuilder: (context, index) => SizedBox(
         width: 72,
         child: _GlyphTile(
-          glyph: _glyphs[index],
-          selected: _glyphs[index].id == _selectedId,
-          stars: _manager.starsFor(_glyphs[index].id),
-          onTap: () => _selectGlyph(_glyphs[index]),
+          glyph: _visibleGlyphs[index],
+          selected: _visibleGlyphs[index].id == _selectedId,
+          stars: _manager.starsFor(_visibleGlyphs[index].id),
+          onTap: () => _selectGlyph(_visibleGlyphs[index]),
         ),
       ),
     );
@@ -622,12 +775,16 @@ class _TracingScreenState extends State<TracingScreen> {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Text(
-                    glyph.name,
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.4,
+                  Flexible(
+                    child: Text(
+                      glyph.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.4,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -637,8 +794,10 @@ class _TracingScreenState extends State<TracingScreen> {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: AppTheme.teal.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(20),
@@ -694,8 +853,11 @@ class _TracingScreenState extends State<TracingScreen> {
           ),
           child: Row(
             children: <Widget>[
-              const Icon(Icons.touch_app_rounded,
-                  color: AppTheme.coral, size: 20),
+              const Icon(
+                Icons.touch_app_rounded,
+                color: AppTheme.coral,
+                size: 20,
+              ),
               const SizedBox(width: 6),
               Text(
                 '${math.min(_strokeIndex + 1, glyph.strokeCount)} / ${glyph.strokeCount}획',
@@ -735,8 +897,11 @@ class _TracingScreenState extends State<TracingScreen> {
             padding: const EdgeInsets.only(right: 10),
             child: Row(
               children: <Widget>[
-                const Icon(Icons.emoji_events_rounded,
-                    color: AppTheme.sun, size: 22),
+                const Icon(
+                  Icons.emoji_events_rounded,
+                  color: AppTheme.sun,
+                  size: 22,
+                ),
                 const SizedBox(width: 4),
                 Text(
                   '완성!',
@@ -785,8 +950,11 @@ class _TracingScreenState extends State<TracingScreen> {
             ),
             child: Row(
               children: <Widget>[
-                const Icon(Icons.tips_and_updates_rounded,
-                    color: AppTheme.coralDeep, size: 22),
+                const Icon(
+                  Icons.tips_and_updates_rounded,
+                  color: AppTheme.coralDeep,
+                  size: 22,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -812,21 +980,23 @@ class _TracingScreenState extends State<TracingScreen> {
                 final done = index < _strokeIndex;
                 final current = index == _strokeIndex;
                 return Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: current
                         ? AppTheme.coral.withValues(alpha: 0.12)
                         : done
-                            ? const Color(0xFFEAF8EF)
-                            : Colors.white.withValues(alpha: 0.75),
+                        ? const Color(0xFFEAF8EF)
+                        : Colors.white.withValues(alpha: 0.75),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: current
                           ? AppTheme.coral
                           : done
-                              ? const Color(0xFFBFE8CD)
-                              : const Color(0xFFEDF1F7),
+                          ? const Color(0xFFBFE8CD)
+                          : const Color(0xFFEDF1F7),
                     ),
                   ),
                   child: Row(
@@ -836,11 +1006,14 @@ class _TracingScreenState extends State<TracingScreen> {
                         backgroundColor: current
                             ? AppTheme.coral
                             : done
-                                ? const Color(0xFF63D471)
-                                : const Color(0xFFDDE3EC),
+                            ? const Color(0xFF63D471)
+                            : const Color(0xFFDDE3EC),
                         child: done
-                            ? const Icon(Icons.check_rounded,
-                                size: 15, color: Colors.white)
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              )
                             : Text(
                                 '${index + 1}',
                                 style: const TextStyle(
@@ -856,8 +1029,9 @@ class _TracingScreenState extends State<TracingScreen> {
                           glyph.strokes[index].hint,
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight:
-                                current ? FontWeight.w800 : FontWeight.w600,
+                            fontWeight: current
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                             color: current ? AppTheme.navy : AppTheme.softNavy,
                           ),
                         ),
@@ -878,8 +1052,11 @@ class _TracingScreenState extends State<TracingScreen> {
             ),
             child: Row(
               children: <Widget>[
-                const Icon(Icons.emoji_events_rounded,
-                    color: AppTheme.sun, size: 18),
+                const Icon(
+                  Icons.emoji_events_rounded,
+                  color: AppTheme.sun,
+                  size: 18,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -939,110 +1116,150 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: <Color>[AppTheme.coral, AppTheme.sun],
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: const Icon(Icons.gesture_rounded,
-                color: Colors.white, size: 28),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 폰 폭에서는 앱 이름을 짧게 쓰고 별 칩을 숨겨 한 줄에 다 들어가게 한다.
+        final tight = constraints.maxWidth < 520;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            tight ? 14 : 20,
+            tight ? 8 : 12,
+            tight ? 10 : 16,
+            tight ? 8 : 12,
           ),
-          const SizedBox(width: 10),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: <Widget>[
-              Text(
-                '따라쓰기 놀이터',
-                style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
+              Container(
+                width: tight ? 38 : 46,
+                height: tight ? 38 : 46,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: <Color>[AppTheme.coral, AppTheme.sun],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(
+                  Icons.gesture_rounded,
+                  color: Colors.white,
+                  size: tight ? 24 : 28,
                 ),
               ),
-              Text(
-                '한글 자음·모음 · 숫자 획순',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.softNavy,
+              SizedBox(width: tight ? 8 : 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      tight ? '따라쓰기' : '따라쓰기 놀이터',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: tight ? 20 : 23,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.6,
+                      ),
+                    ),
+                    if (!tight)
+                      const Text(
+                        '가나다 · 자음·모음 · 숫자 1~99',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.softNavy,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (!tight) ...<Widget>[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.star_rounded,
+                        color: AppTheme.sun,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '${manager.totalStars()}',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              SizedBox(width: tight ? 0 : 8),
+              IconButton(
+                onPressed: onInfoTap,
+                tooltip: '안내',
+                visualDensity: tight ? VisualDensity.compact : null,
+                icon: const Icon(Icons.info_outline_rounded),
+                color: AppTheme.softNavy,
+              ),
+              const SizedBox(width: 2),
+              InkWell(
+                onTap: onChildTap,
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(6, 5, 14, 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0xFFFFE0B2)),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      CircleAvatar(
+                        radius: 18,
+                        backgroundColor: const Color(0xFFFFF3D6),
+                        child: Text(
+                          manager.activeChild.avatar,
+                          style: const TextStyle(fontSize: 20),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 84),
+                        child: Text(
+                          manager.activeChild.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.expand_more_rounded,
+                        size: 20,
+                        color: AppTheme.softNavy,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.8),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: <Widget>[
-                const Icon(Icons.star_rounded, color: AppTheme.sun, size: 22),
-                const SizedBox(width: 5),
-                Text(
-                  '${manager.totalStars()}',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            onPressed: onInfoTap,
-            tooltip: '안내',
-            icon: const Icon(Icons.info_outline_rounded),
-            color: AppTheme.softNavy,
-          ),
-          const SizedBox(width: 2),
-          InkWell(
-            onTap: onChildTap,
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(6, 5, 14, 5),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xFFFFE0B2)),
-              ),
-              child: Row(
-                children: <Widget>[
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: const Color(0xFFFFF3D6),
-                    child: Text(
-                      manager.activeChild.avatar,
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    manager.activeChild.name,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(Icons.expand_more_rounded,
-                      size: 20, color: AppTheme.softNavy),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -1176,7 +1393,11 @@ class _GlyphTile extends StatelessWidget {
               Text(
                 glyph.symbol,
                 style: TextStyle(
-                  fontSize: glyph.category == GlyphCategory.number ? 24 : 26,
+                  fontSize: glyph.symbol.length > 1
+                      ? 21
+                      : glyph.category == GlyphCategory.number
+                      ? 24
+                      : 26,
                   fontWeight: FontWeight.w900,
                   color: selected ? AppTheme.coralDeep : AppTheme.navy,
                 ),
@@ -1187,7 +1408,9 @@ class _GlyphTile extends StatelessWidget {
                 children: List<Widget>.generate(
                   3,
                   (index) => Icon(
-                    index < stars ? Icons.star_rounded : Icons.star_outline_rounded,
+                    index < stars
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
                     size: 10,
                     color: index < stars
                         ? AppTheme.sun
@@ -1196,6 +1419,48 @@ class _GlyphTile extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 숫자 탭에서 1~10, 11~20 … 구간을 고르는 작은 칩.
+class _RangeChip extends StatelessWidget {
+  const _RangeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppTheme.coral : Colors.white.withValues(alpha: 0.85),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? AppTheme.coral : const Color(0xFFE3E9F2),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: selected ? Colors.white : AppTheme.softNavy,
+            ),
           ),
         ),
       ),

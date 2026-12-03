@@ -178,6 +178,26 @@ void main() {
     );
   });
 
+  testWidgets('09 숫자 1~99 구간 칩', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await tester.tap(find.text('숫자'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/09-numbers-1-99-ranges.png'),
+    );
+  });
+
+  testWidgets('10 가나다 탭', (tester) async {
+    await pump(tester, const Size(1280, 800));
+    await tester.tap(find.text('가나다'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(Scaffold),
+      matchesGoldenFile('goldens/10-syllables-ga.png'),
+    );
+  });
+
   testWidgets('07 진도 별이 쌓인 화면', (tester) async {
     final manager = await pump(tester, const Size(1280, 800));
     await manager.recordLetterCompleted('c_giyeok', strokeCount: 1);

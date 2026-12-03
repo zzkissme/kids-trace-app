@@ -4,7 +4,8 @@ import 'dart:ui';
 enum GlyphCategory {
   consonant('한글 자음'),
   vowel('한글 모음'),
-  number('숫자 123');
+  syllable('가나다'),
+  number('숫자 1~99');
 
   const GlyphCategory(this.label);
   final String label;

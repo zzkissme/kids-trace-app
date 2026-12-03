@@ -5,8 +5,9 @@ import 'package:kids_trace_app/models/glyph.dart';
 /// 획 방향 전수 회귀 테스트.
 ///
 /// 배경: ㄹ의 가운데 가로획과 ㅁ의 아래 가로획이 오른쪽→왼쪽으로 거꾸로
-/// 들어가 있던 오류를 고친 뒤, 34자 전체에서 같은 실수가 다시 생기지 않도록
-/// 모든 곧은 가로획(왼→오)·세로획(위→아래)과 획순을 못 박아 둔다.
+/// 들어가 있던 오류를 고친 뒤, 137자(자음 14·모음 10·가나다 14·숫자 99) 전체에서
+/// 같은 실수가 다시 생기지 않도록 모든 곧은 가로획(왼→오)·세로획(위→아래)과
+/// 획순을 못 박아 둔다.
 void main() {
   group('획 방향 전수 점검', () {
     test('모든 곧은 가로획은 왼쪽에서 오른쪽으로 긋는다', () {
@@ -14,7 +15,11 @@ void main() {
         for (var i = 0; i < glyph.strokes.length; i++) {
           for (final segment in _straightSegments(glyph.strokes[i])) {
             if (!_isHorizontal(segment.to - segment.from)) continue;
-            if (_horizontalExceptions.contains('${glyph.id}#$i')) continue;
+            // 숫자 5의 맨 위 가로획만 오른쪽 위에서 왼쪽으로 긋는 것이 표준이다.
+            // (두 자리 숫자 안에 들어간 5도 같은 획이라 안내말로 구분한다)
+            if (glyph.strokes[i].hint.contains('위 가로 그리고 아래로')) {
+              continue;
+            }
             expect(
               segment.to.dx - segment.from.dx,
               greaterThan(0),
@@ -44,8 +49,9 @@ void main() {
   });
 
   group('표준 획순 회귀', () {
-    const expected = <String, List<String>>{
-      // 자음 14자
+    // 자음 14자: 획마다 첫 방향 + 끝 방향 (R 오른쪽, L 왼쪽, D 아래, X 비스듬,
+    // C 곡선, O 동그라미, S S자)
+    const consonants = <String, List<String>>{
       'ㄱ': <String>['RD'],
       'ㄴ': <String>['DR'],
       'ㄷ': <String>['R', 'DR'],
@@ -60,7 +66,8 @@ void main() {
       'ㅌ': <String>['R', 'R', 'DR'],
       'ㅍ': <String>['R', 'D', 'D', 'R'],
       'ㅎ': <String>['D', 'R', 'O'],
-      // 모음 10자
+    };
+    const vowels = <String, List<String>>{
       'ㅏ': <String>['D', 'R'],
       'ㅑ': <String>['D', 'R', 'R'],
       'ㅓ': <String>['R', 'D'],
@@ -71,7 +78,10 @@ void main() {
       'ㅠ': <String>['R', 'D', 'D'],
       'ㅡ': <String>['R'],
       'ㅣ': <String>['D'],
-      // 숫자 1~10
+    };
+    // 0~9 한 자리 숫자 (5의 맨 위 가로만 오른쪽→왼쪽)
+    const digits = <String, List<String>>{
+      '0': <String>['O'],
       '1': <String>['D'],
       '2': <String>['XR'],
       '3': <String>['C'],
@@ -81,10 +91,26 @@ void main() {
       '7': <String>['R', 'X'],
       '8': <String>['S'],
       '9': <String>['O', 'C'],
-      '10': <String>['D', 'O'],
+    };
+    final expected = <String, List<String>>{
+      ...consonants,
+      ...vowels,
+      // 가나다 = 자음 획 → ㅏ 세로 → ㅏ 가로
+      for (final entry in <String, String>{
+        '가': 'ㄱ', '나': 'ㄴ', '다': 'ㄷ', '라': 'ㄹ', '마': 'ㅁ', '바': 'ㅂ',
+        '사': 'ㅅ', '아': 'ㅇ', '자': 'ㅈ', '차': 'ㅊ', '카': 'ㅋ', '타': 'ㅌ',
+        '파': 'ㅍ', '하': 'ㅎ',
+      }.entries)
+        entry.key: <String>[...consonants[entry.value]!, 'D', 'R'],
+      // 숫자 1~99 = 십의 자리 → 일의 자리
+      for (var value = 1; value <= 99; value++)
+        '$value': <String>[
+          if (value ~/ 10 > 0) ...digits['${value ~/ 10}']!,
+          ...digits['${value % 10}']!,
+        ],
     };
 
-    test('34자 전부 획마다 긋는 방향이 표준과 같다', () {
+    test('137자 전부 획마다 긋는 방향이 표준과 같다', () {
       expect(expected.length, GlyphData.all.length);
       for (final glyph in GlyphData.all) {
         final want = expected[glyph.symbol];
@@ -132,10 +158,6 @@ void main() {
     });
   });
 }
-
-/// 오른쪽→왼쪽으로 긋는 것이 표준인 예외 획.
-/// 숫자 5의 맨 위 가로획은 오른쪽 위에서 왼쪽으로 그은 뒤 아래로 내려간다.
-const Set<String> _horizontalExceptions = <String>{'n_5#0'};
 
 typedef _Segment = ({Offset from, Offset to});
 

@@ -132,16 +132,34 @@ void main() {
     expect(find.text('1 / 1획'), findsOneWidget);
   });
 
-  testWidgets('축하 팝업 뒤의 글자판에는 손이 닿지 않는다', (tester) async {
-    await pumpApp(tester);
+  testWidgets('바깥 여백을 누르면 뒤 글자판은 건드리지 않고 팝업만 닫힌다', (tester) async {
+    final manager = await pumpApp(tester);
     await completeGlyph(tester, 'c_giyeok');
     expect(find.text('참 잘했어요!'), findsOneWidget);
+    final attemptsBefore = manager.progressFor('c_giyeok').attempts;
 
-    // 팝업 바깥(화면 왼쪽 위 모서리)을 눌러도 뒤 화면으로 손이 새지 않는다.
+    // 팝업 바깥(화면 왼쪽 위 모서리)을 누르면 팝업이 닫히고,
+    // 뒤 글자판에는 손이 닿지 않아 글자·연습 횟수가 그대로다.
     await tester.tapAt(const Offset(12, 12));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('참 잘했어요!'), findsOneWidget);
+    expect(find.text('참 잘했어요!'), findsNothing);
+    expect(find.text('기역'), findsOneWidget);
     expect(find.text('니은'), findsNothing);
+    expect(manager.progressFor('c_giyeok').attempts, attemptsBefore);
+    expect(manager.completedLetters(), 1);
+  });
+
+  testWidgets('팝업 오른쪽 위 X를 누르면 같은 글자에 그대로 머문다', (tester) async {
+    final manager = await pumpApp(tester);
+    await completeGlyph(tester, 'c_giyeok');
+    expect(find.text('참 잘했어요!'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('참 잘했어요!'), findsNothing);
+    expect(find.text('기역'), findsOneWidget);
+    expect(manager.completedLetters(), 1);
   });
 }
