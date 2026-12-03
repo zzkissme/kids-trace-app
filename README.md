@@ -182,7 +182,7 @@ test/
   widget_test.dart              과목 탭·메뉴 전환·메뉴 아이콘·레이아웃(가로/세로/폰) 스모크 테스트
 tool/screenshots/
   screenshot_test.dart          골든 이미지(스크린샷) 생성 스크립트
-  goldens/*.png                 생성된 스크린샷 24장
+  goldens/*.png                 생성된 스크린샷 25장
 ```
 
 ## 4. 실행 방법
@@ -223,7 +223,7 @@ flutter build web --release
 | `dart analyze` | **오류 0 · 경고 0 · 정보 0** (`No issues found!`) |
 | `flutter test` | **133개 전부 통과** |
 | `flutter build web --release` | **성공** (`build/web`) |
-| 스크린샷 | `tool/screenshots/goldens/` 24장 (1280×800 / 800×1280 / 390×844) |
+| 스크린샷 | `tool/screenshots/goldens/` 25장 (1280×800 / 800×1280 / 390×844) |
 
 테스트가 확인하는 것:
 
