@@ -39,8 +39,8 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
   static const List<String> _sizeLabels = <String>['작게', '보통', '크게'];
 
   /// 글자 하나가 한 줄을 다 쓰므로, 칸 크기는 그 줄에서 쓸 수 있는 가장 큰
-  /// 칸에 대한 비율로 정한다. (한 줄을 거의 다 채우는 `크게`가 1.0)
-  static const List<double> _sizeScales = <double>[0.80, 0.95, 1.0];
+  /// 칸에 대한 비율로 정한다. (한 줄을 꽉 채우는 `크게`가 1.0)
+  static const List<double> _sizeScales = <double>[0.75, 0.9, 1.0];
 
   late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
   late final TextEditingController _controller = TextEditingController(

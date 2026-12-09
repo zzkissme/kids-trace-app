@@ -380,13 +380,14 @@ void main() {
       expect(mediumCell.width, moreOrLessEquals(mediumCell.height));
       // 예전 태블릿 배치(두 글자씩, 칸 약 128)보다 훨씬 크다.
       expect(medium, greaterThan(200));
-      expect(rowWidth(medium), greaterThan(sheet.width * 0.85));
+      expect(rowWidth(medium), greaterThan(sheet.width * 0.84));
       expect(rowWidth(medium), lessThanOrEqualTo(sheet.width));
 
       await tester.tap(find.text('크게'));
       await tester.pump();
       final large = cellWidth();
-      expect(large, greaterThan(medium));
+      // 세 단계가 눈에 띄게 달라진다.
+      expect(large, greaterThan(medium * 1.05));
       // 크게는 한 줄을 거의 다 채운다.
       expect(rowWidth(large), greaterThan(sheet.width * 0.93));
       expect(rowWidth(large), lessThanOrEqualTo(sheet.width));
