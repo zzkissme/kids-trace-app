@@ -144,6 +144,26 @@ void main() {
     expect(manager.starsFor('w_apple'), 0);
   });
 
+  testWidgets('낱말을 바꾸면 새 글자 격자를 다시 읽는다', (tester) async {
+    await pumpWordScreen(tester);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(boardState(tester).mask, isNotNull);
+
+    await tester.tap(find.text('공룡').first);
+    await tester.pump();
+    // 글자를 바꾼 직후에는 옛 격자로 채점하지 않는다.
+    expect(boardState(tester).mask, isNull);
+
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(boardState(tester).mask, isNotNull);
+  });
+
   testWidgets('폰 폭에서도 낱말 칸이 판을 넓게 쓰고 넘치지 않는다', (tester) async {
     await pumpWordScreen(tester, size: const Size(390, 844), mask: gaMask('사과'));
     final board = tester.renderObject<RenderBox>(find.byType(GuideTraceBoard));

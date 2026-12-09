@@ -55,8 +55,12 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
   String? _painterText;
   String? _painterFont;
   GuideTextMask? _mask;
-  bool _maskLoading = false;
+  Future<void>? _maskFuture;
   String? _maskText;
+
+  /// 안내 글씨가 실제로 칠해진 부분 (격자를 읽어 오면 더 정확해진다).
+  /// 글자를 바꿔도 지난 값을 이어 써서 판이 갑자기 커졌다 작아지지 않게 한다.
+  Rect _contentBox = GuideTextLayout.defaultContentBox;
 
   /// 판정에 실패했을 때 짚어 줄 자리 (안내 글자 좌표)
   List<Offset> _gaps = const <Offset>[];
@@ -73,7 +77,13 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
   /// 판정에 쓰는 안내 글자 격자 (없으면 null)
   GuideTextMask? get mask => _maskOverrideOrLoaded;
 
-  GuideTextMask? get _maskOverrideOrLoaded => widget.maskOverride ?? _mask;
+  /// 지금 글자에 맞는 격자만 쓴다 (글자를 바꾼 직후 옛 격자로 채점하지 않도록).
+  GuideTextMask? get _maskOverrideOrLoaded {
+    final override = widget.maskOverride;
+    if (override != null) return override;
+    if (_mask != null && _maskText == widget.text) return _mask;
+    return null;
+  }
 
   /// 안내 글씨가 차지하는 화면 자리 (테스트·힌트용)
   Rect? get glyphRect => _layout?.glyphRect;
@@ -97,8 +107,6 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
       _gapTimer?.cancel();
     }
     if (oldWidget.text != widget.text && widget.maskOverride == null) {
-      _mask = null;
-      _maskText = null;
       _loadMask();
     }
   }
@@ -127,24 +135,37 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
   }
 
   /// 안내 글씨를 격자로 옮겨 둔다 (글꼴 모양 그대로).
-  Future<void> _loadMask() async {
-    if (!mounted || _maskLoading) return;
-    final text = widget.text;
-    if (text.trim().isEmpty || _maskText == text) return;
-    _maskLoading = true;
-    try {
-      final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+  ///
+  /// 읽는 동안 글자를 바꾸면 새 글자로 다시 읽는다.
+  Future<void> _loadMask() {
+    final running = _maskFuture;
+    if (running != null) return running;
+    final future = _runMaskLoad();
+    _maskFuture = future;
+    future.whenComplete(() {
+      if (identical(_maskFuture, future)) _maskFuture = null;
+    });
+    return future;
+  }
+
+  Future<void> _runMaskLoad() async {
+    if (!mounted) return;
+    final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+    while (mounted) {
+      final text = widget.text;
+      if (text.trim().isEmpty || (text == _maskText && _mask != null)) return;
       final result = await buildGuideTextMask(
         text: text,
         fontFamily: fontFamily,
       );
-      if (!mounted || widget.text != text) return;
+      if (!mounted) return;
+      if (widget.text != text) continue; // 그 사이 글자가 바뀌었으면 다시
       setState(() {
         _mask = result;
         _maskText = text;
+        if (result != null) _contentBox = result.contentBox;
       });
-    } finally {
-      _maskLoading = false;
+      return;
     }
   }
 
@@ -171,7 +192,7 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
     }
 
     var mask = _maskOverrideOrLoaded;
-    if (mask == null) {
+    for (var attempt = 0; attempt < 2 && mask == null; attempt++) {
       await _loadMask();
       mask = _maskOverrideOrLoaded;
     }
@@ -262,8 +283,7 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
           painter: painter,
           size: size,
           guideScale: widget.guideScale,
-          contentBox: _maskOverrideOrLoaded?.contentBox ??
-              GuideTextLayout.defaultContentBox,
+          contentBox: widget.maskOverride?.contentBox ?? _contentBox,
         );
         _layout = layout;
         return Listener(
