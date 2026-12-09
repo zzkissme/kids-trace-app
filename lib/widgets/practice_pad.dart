@@ -158,6 +158,9 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
         fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
       );
       if (!mounted) return;
+      // 그림을 다 만들었으니 단추는 곧바로 다시 누를 수 있게 둔다.
+      // (공유 창이 열린 채로 남아도 화면이 잠기지 않는다)
+      setState(() => _exporting = false);
       final fileName = _fileName();
       if (share) {
         final outcome = await sharePracticeImage(
