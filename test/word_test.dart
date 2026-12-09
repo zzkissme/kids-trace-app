@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kids_trace_app/data/word_data.dart';
+import 'package:kids_trace_app/engine/trace_mask.dart';
 import 'package:kids_trace_app/models/learning.dart';
 import 'package:kids_trace_app/screens/tracing_screen.dart';
 import 'package:kids_trace_app/services/progress_manager.dart';
 import 'package:kids_trace_app/services/progress_store_base.dart';
 import 'package:kids_trace_app/services/speech/letter_speaker.dart';
 import 'package:kids_trace_app/theme/app_theme.dart';
+import 'package:kids_trace_app/widgets/guide_text_layout.dart';
 import 'package:kids_trace_app/widgets/guide_trace_board.dart';
+
+import 'word_helpers.dart';
 
 class RecordingSpeechEngine implements SpeechEngine {
   final List<({String text, String language, double rate})> spoken =
@@ -29,6 +33,7 @@ void main() {
     String modeId, {
     RecordingSpeechEngine? engine,
     Size size = const Size(1280, 900),
+    GuideTextMask? mask,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -43,28 +48,13 @@ void main() {
           initialSubject: subject,
           initialModeId: modeId,
           speaker: LetterSpeaker(engine: engine ?? RecordingSpeechEngine()),
+          wordMaskOverride: mask,
         ),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     return manager;
-  }
-
-  /// 안내 글씨 위에 손가락으로 한 줄 긋는다.
-  Future<void> drawOnBoard(WidgetTester tester) async {
-    final finder = find.byType(GuideTraceBoard);
-    expect(finder, findsOneWidget);
-    final box = tester.renderObject<RenderBox>(finder);
-    final topLeft = box.localToGlobal(Offset.zero);
-    final start = topLeft + Offset(box.size.width * 0.3, box.size.height * 0.55);
-    final gesture = await tester.startGesture(start);
-    for (var i = 1; i <= 20; i++) {
-      await gesture.moveTo(start + Offset(i * 6.0, i * -1.0));
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-    await gesture.up();
-    await tester.pump(const Duration(milliseconds: 200));
   }
 
   testWidgets('국어 낱말은 여덟 개이고 사과부터 시작한다', (tester) async {
@@ -91,8 +81,13 @@ void main() {
     expect(engine.spoken.single.language, 'ko-KR');
   });
 
-  testWidgets('따라 쓰고 [다 썼어요]를 누르면 별을 받는다', (tester) async {
-    final manager = await pumpApp(tester, Subject.korean, 'k_word');
+  testWidgets('모양을 따라 쓰고 [다 썼어요]를 누르면 별을 받는다', (tester) async {
+    final manager = await pumpApp(
+      tester,
+      Subject.korean,
+      'k_word',
+      mask: gaMask('사과'),
+    );
 
     // 아직 아무것도 안 그렸으면 완료 버튼이 꺼져 있다.
     final button = tester.widget<FilledButton>(
@@ -100,22 +95,42 @@ void main() {
     );
     expect(button.onPressed, isNull);
 
-    await drawOnBoard(tester);
-    await tester.tap(find.text('다 썼어요'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    await drawShape(tester, gaMaskSegments('사과'));
+    await tapComplete(tester);
 
     expect(find.text('참 잘했어요!'), findsOneWidget);
     expect(find.text('사과, 잘 따라 썼어요!'), findsOneWidget);
     expect(manager.starsFor('w_apple'), 3);
   });
 
+  testWidgets('아무렇게나 그어도 칭찬하지 않고 다시 쓰게 한다', (tester) async {
+    final manager = await pumpApp(
+      tester,
+      Subject.korean,
+      'k_word',
+      mask: gaMask('사과'),
+    );
+    final rect = globalGlyphRect(tester);
+    await drawPath(tester, <Offset>[
+      for (var i = 0; i <= 8; i++)
+        Offset(
+          i.isEven ? rect.left - 10 : rect.right + 10,
+          rect.top + rect.height * 0.5,
+        ),
+    ]);
+    await tapComplete(tester);
+
+    expect(find.text('참 잘했어요!'), findsNothing);
+    expect(find.text(ShapeTraceResult.retryMessage), findsOneWidget);
+    expect(manager.starsFor('w_apple'), 0);
+    expect(tester.widget<GuideTraceBoard>(find.byType(GuideTraceBoard)).text,
+        '사과');
+  });
+
   testWidgets('다음 낱말 버튼으로 공룡에 넘어간다', (tester) async {
-    await pumpApp(tester, Subject.korean, 'k_word');
-    await drawOnBoard(tester);
-    await tester.tap(find.text('다 썼어요'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    await pumpApp(tester, Subject.korean, 'k_word', mask: gaMask('사과'));
+    await drawShape(tester, gaMaskSegments('사과'));
+    await tapComplete(tester);
 
     await tester.tap(find.text('다음 낱말'));
     await tester.pump();
@@ -144,9 +159,15 @@ void main() {
   });
 
   testWidgets('폰 폭에서도 낱말 화면이 넘치지 않는다', (tester) async {
-    await pumpApp(tester, Subject.korean, 'k_word', size: const Size(390, 844));
+    await pumpApp(
+      tester,
+      Subject.korean,
+      'k_word',
+      size: const Size(390, 844),
+      mask: gaMask('사과'),
+    );
     expect(find.text('사과'), findsWidgets);
-    await drawOnBoard(tester);
+    await drawShape(tester, gaMaskSegments('사과'));
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,14 +1,19 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../engine/trace_mask.dart';
 import '../theme/app_theme.dart';
+import 'guide_text_layout.dart';
 
 /// 낱말처럼 획순을 나누기 어려운 글자를 따라 쓰는 판.
 ///
-/// 연한 안내 글씨 위에 손가락으로 무지개 크레파스 선을 긋는다.
-/// 획을 채점하지 않고, 다 쓴 뒤 [다 썼어요] 버튼으로 스스로 마무리한다.
+/// 연한 안내 글씨 위에 손가락으로 무지개 크레파스 선을 긋고, 다 쓴 뒤
+/// [다 썼어요]를 누르면 안내 글씨 모양과 견주어 판정한다.
+/// 아무렇게나 갈겨쓰면 칭찬 대신 다시 써 보자는 말과 함께 못 채운 자리를
+/// 짚어 준다.
 class GuideTraceBoard extends StatefulWidget {
   const GuideTraceBoard({
     super.key,
@@ -16,6 +21,7 @@ class GuideTraceBoard extends StatefulWidget {
     this.clearToken = 0,
     this.onInkChanged,
     this.guideScale = 1,
+    this.maskOverride,
   });
 
   /// 안내로 깔아 둘 글자 (사과, Apple …)
@@ -24,21 +30,61 @@ class GuideTraceBoard extends StatefulWidget {
   /// 이 값이 바뀌면 그은 선을 모두 지운다.
   final int clearToken;
 
-  /// 안내 글자 크기 배율 (1 이 기본, 1.25 면 더 크게)
+  /// 안내 글자 크기 배율 (1 이 기본, 1.24 면 더 크게)
   final double guideScale;
 
   /// 선을 그었는지 알려 준다 (완료 버튼을 켜고 끄는 데 쓴다).
   final ValueChanged<bool>? onInkChanged;
+
+  /// 안내 글자 격자를 직접 넣어 판정을 시험할 때 쓴다 (테스트용).
+  final GuideTextMask? maskOverride;
 
   @override
   State<GuideTraceBoard> createState() => GuideTraceBoardState();
 }
 
 class GuideTraceBoardState extends State<GuideTraceBoard> {
+  static const ShapeTraceValidator _validator = ShapeTraceValidator();
+
   final List<List<Offset>> _strokes = <List<Offset>>[];
   List<Offset>? _current;
 
+  /// 지금 판에 깔린 안내 글씨 배치 (build 에서 갱신)
+  GuideTextLayout? _layout;
+  TextPainter? _painter;
+  String? _painterText;
+  String? _painterFont;
+  GuideTextMask? _mask;
+  bool _maskLoading = false;
+  String? _maskText;
+
+  /// 판정에 실패했을 때 짚어 줄 자리 (안내 글자 좌표)
+  List<Offset> _gaps = const <Offset>[];
+  Timer? _gapTimer;
+
   bool get hasInk => _strokes.isNotEmpty || _current != null;
+
+  /// 지금까지 그은 선 (안내 글자 좌표). 테스트·살펴보기용.
+  List<List<Offset>> get inkStrokes => <List<Offset>>[
+        ..._strokes,
+        ?_current,
+      ];
+
+  /// 판정에 쓰는 안내 글자 격자 (없으면 null)
+  GuideTextMask? get mask => _maskOverrideOrLoaded;
+
+  GuideTextMask? get _maskOverrideOrLoaded => widget.maskOverride ?? _mask;
+
+  /// 안내 글씨가 차지하는 화면 자리 (테스트·힌트용)
+  Rect? get glyphRect => _layout?.glyphRect;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.maskOverride == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadMask());
+    }
+  }
 
   @override
   void didUpdateWidget(covariant GuideTraceBoard oldWidget) {
@@ -47,34 +93,137 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
         oldWidget.text != widget.text) {
       _strokes.clear();
       _current = null;
+      _gaps = const <Offset>[];
+      _gapTimer?.cancel();
+    }
+    if (oldWidget.text != widget.text && widget.maskOverride == null) {
+      _mask = null;
+      _maskText = null;
+      _loadMask();
     }
   }
 
-  /// 화면 좌표를 판 안의 0~1 좌표로 바꾼다.
-  Offset _normalize(Offset local, Size size) {
-    final side = math.min(size.width, size.height);
-    final rect = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: side,
-      height: side,
-    ).deflate(side * 0.06);
-    return Offset(
-      ((local.dx - rect.left) / rect.width).clamp(0.0, 1.0),
-      ((local.dy - rect.top) / rect.height).clamp(0.0, 1.0),
-    );
+  @override
+  void dispose() {
+    _gapTimer?.cancel();
+    _painter?.dispose();
+    super.dispose();
   }
 
-  void _down(Offset local, Size size) {
+  /// 안내 글씨 조판은 글자·글꼴이 바뀔 때만 새로 만든다 (손가락이 움직일 때마다
+  /// 다시 그리므로 여기서 아껴야 한다).
+  TextPainter _painterFor(String text, String? fontFamily) {
+    if (_painter != null &&
+        _painterText == text &&
+        _painterFont == fontFamily) {
+      return _painter!;
+    }
+    _painter?.dispose();
+    final painter = GuideTextLayout.painterFor(text, fontFamily: fontFamily);
+    _painter = painter;
+    _painterText = text;
+    _painterFont = fontFamily;
+    return painter;
+  }
+
+  /// 안내 글씨를 격자로 옮겨 둔다 (글꼴 모양 그대로).
+  Future<void> _loadMask() async {
+    if (!mounted || _maskLoading) return;
+    final text = widget.text;
+    if (text.trim().isEmpty || _maskText == text) return;
+    _maskLoading = true;
+    try {
+      final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+      final result = await buildGuideTextMask(
+        text: text,
+        fontFamily: fontFamily,
+      );
+      if (!mounted || widget.text != text) return;
+      setState(() {
+        _mask = result;
+        _maskText = text;
+      });
+    } finally {
+      _maskLoading = false;
+    }
+  }
+
+  /// 다 썼을 때 안내 글씨 모양과 견주어 판정한다.
+  ///
+  /// 안내 글씨 격자를 읽지 못한 환경이면 아이를 막지 않도록 통과로 답한다.
+  Future<ShapeTraceResult> validateInk() async {
+    final strokes = <List<Offset>>[
+      ..._strokes,
+      if (_current != null && _current!.isNotEmpty) _current!,
+    ];
+    if (strokes.isEmpty) {
+      _clearGaps();
+      return const ShapeTraceResult(
+        passed: false,
+        coverage: 0,
+        precision: 0,
+        inkLength: 0,
+        expectedLength: 0,
+        gaps: <Offset>[],
+        message: ShapeTraceResult.emptyMessage,
+        reason: TraceFailReason.emptyInk,
+      );
+    }
+
+    var mask = _maskOverrideOrLoaded;
+    if (mask == null) {
+      await _loadMask();
+      mask = _maskOverrideOrLoaded;
+    }
+    final layout = _layout;
+    if (mask == null || layout == null) {
+      _clearGaps();
+      return const ShapeTraceResult.unchecked();
+    }
+
+    final maskStrokes = <List<Offset>>[
+      for (final stroke in strokes)
+        <Offset>[for (final point in stroke) layout.inkToMask(point)],
+    ];
+    final result = _validator.validate(
+      mask: mask.mask,
+      strokes: maskStrokes,
+      textLength: widget.text.runes.length,
+    );
+    _showGaps(result.passed ? const <Offset>[] : result.gaps);
+    return result;
+  }
+
+  void _showGaps(List<Offset> gaps) {
+    _gapTimer?.cancel();
+    setState(() => _gaps = gaps);
+    if (gaps.isEmpty) return;
+    _gapTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      setState(() => _gaps = const <Offset>[]);
+    });
+  }
+
+  void _clearGaps() {
+    _gapTimer?.cancel();
+    if (_gaps.isNotEmpty) setState(() => _gaps = const <Offset>[]);
+  }
+
+  void _down(Offset local) {
+    _clearGaps();
+    final layout = _layout;
+    if (layout == null) return;
     setState(() {
-      _current = <Offset>[_normalize(local, size)];
+      _current = <Offset>[layout.fromScreen(local)];
     });
     widget.onInkChanged?.call(true);
   }
 
-  void _move(Offset local, Size size) {
+  void _move(Offset local) {
     final current = _current;
-    if (current == null) return;
-    final point = _normalize(local, size);
+    final layout = _layout;
+    if (current == null || layout == null) return;
+    final point = layout.fromScreen(local);
     if (current.isNotEmpty && (point - current.last).distance < 0.002) return;
     setState(() {
       current.add(point);
@@ -94,7 +243,9 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
     setState(() {
       _strokes.clear();
       _current = null;
+      _gaps = const <Offset>[];
     });
+    _gapTimer?.cancel();
     widget.onInkChanged?.call(false);
   }
 
@@ -103,23 +254,35 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
+        final text = widget.text;
+        final fontFamily = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+        final painter = _painterFor(text, fontFamily);
+        final layout = GuideTextLayout.fit(
+          text: text,
+          painter: painter,
+          size: size,
+          guideScale: widget.guideScale,
+          contentBox: _maskOverrideOrLoaded?.contentBox ??
+              GuideTextLayout.defaultContentBox,
+        );
+        _layout = layout;
         return Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) => _down(event.localPosition, size),
-          onPointerMove: (event) => _move(event.localPosition, size),
+          onPointerDown: (event) => _down(event.localPosition),
+          onPointerMove: (event) => _move(event.localPosition),
           onPointerUp: (_) => _up(),
           onPointerCancel: (_) => _up(),
           child: RepaintBoundary(
             child: CustomPaint(
               size: size,
               painter: GuideTracePainter(
-                text: widget.text,
-                guideScale: widget.guideScale,
+                layout: layout,
                 strokes: <List<Offset>>[
                   ..._strokes,
                   ?_current,
                 ],
-                fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                gaps: _gaps,
+                fontFamily: fontFamily,
               ),
             ),
           ),
@@ -132,42 +295,37 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
 /// 안내 글씨와 그은 선을 그리는 화가.
 class GuideTracePainter extends CustomPainter {
   GuideTracePainter({
-    required this.text,
+    required this.layout,
     required this.strokes,
-    this.guideScale = 1,
+    this.gaps = const <Offset>[],
     this.fontFamily,
   });
 
-  final String text;
+  final GuideTextLayout layout;
   final List<List<Offset>> strokes;
 
-  /// 안내 글자 크기 배율
-  final double guideScale;
+  /// 아직 못 채운 안내 글자 자리 (안내 글자 좌표)
+  final List<Offset> gaps;
   final String? fontFamily;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final side = math.min(size.width, size.height);
-    final rect = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: side,
-      height: side,
-    ).deflate(side * 0.06);
-    _paintPaper(canvas, size, rect);
-    _paintGuideText(canvas, rect);
+    _paintPaper(canvas, size);
+    layout.paintGuide(canvas);
+    _paintGuideGaps(canvas);
     for (final stroke in strokes) {
-      _paintInk(canvas, stroke, rect);
+      _paintInk(canvas, stroke);
     }
   }
 
-  void _paintPaper(Canvas canvas, Size size, Rect rect) {
+  void _paintPaper(Canvas canvas, Size size) {
     final paper = RRect.fromRectAndRadius(
-      Rect.fromLTWH(8, 8, size.width - 16, size.height - 16),
-      const Radius.circular(34),
+      Rect.fromLTWH(4, 4, size.width - 8, size.height - 8),
+      const Radius.circular(32),
     );
     canvas.drawRRect(
       paper,
-      Paint()..color = Colors.white.withValues(alpha: 0.92),
+      Paint()..color = Colors.white.withValues(alpha: 0.93),
     );
     canvas.drawRRect(
       paper,
@@ -176,85 +334,60 @@ class GuideTracePainter extends CustomPainter {
         ..strokeWidth = 3
         ..color = const Color(0xFFFFE0B2),
     );
+
+    // 학습지 느낌의 아주 옅은 모눈 — 안내 글씨가 놓인 자리에만 그린다.
+    final area = layout.glyphRect.intersect(
+      Rect.fromLTWH(8, 8, size.width - 16, size.height - 16),
+    );
+    if (area.isEmpty) return;
     final gridPaint = Paint()
-      ..color = const Color(0xFFF2E9DA).withValues(alpha: 0.5)
+      ..color = const Color(0xFFF2E9DA).withValues(alpha: 0.55)
       ..strokeWidth = 1;
-    final step = rect.width / 8;
-    for (var i = 1; i < 8; i++) {
-      final x = rect.left + step * i;
-      canvas.drawLine(Offset(x, rect.top), Offset(x, rect.bottom), gridPaint);
-      final y = rect.top + step * i;
-      canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), gridPaint);
+    for (var i = 1; i < 4; i++) {
+      final x = area.left + area.width * i / 4;
+      canvas.drawLine(Offset(x, area.top), Offset(x, area.bottom), gridPaint);
+      final y = area.top + area.height * i / 4;
+      canvas.drawLine(Offset(area.left, y), Offset(area.right, y), gridPaint);
     }
   }
 
-  void _paintGuideText(Canvas canvas, Rect rect) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontFamily: fontFamily,
-          fontSize: 100,
-          fontWeight: FontWeight.w900,
-          letterSpacing: text.length > 3 ? 2 : 6,
-          color: const Color(0xFFD5DEEA),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      textAlign: TextAlign.center,
-    )..layout();
-    if (painter.width == 0 || painter.height == 0) return;
-
-    final maxWidth = rect.width * 0.92 * guideScale;
-    final maxHeight = rect.height * 0.66 * guideScale;
-    final wanted = math.min(
-      maxWidth / painter.width,
-      maxHeight / painter.height,
-    );
-    // 배율을 올려도 판 밖으로 나가지 않게 한 번 더 막아 준다.
-    final fit = math.min(
-      rect.width * 0.96 / painter.width,
-      rect.height * 0.92 / painter.height,
-    );
-    final scale = math.min(wanted, fit);
-    final origin = Offset(
-      rect.center.dx - painter.width * scale / 2,
-      rect.center.dy - painter.height * scale / 2,
-    );
-    canvas.save();
-    canvas.translate(origin.dx, origin.dy);
-    canvas.scale(scale);
-    painter.paint(canvas, Offset.zero);
-    canvas.restore();
+  /// 아직 비어 있는 자리를 부드러운 주황 점으로 짚어 준다.
+  void _paintGuideGaps(Canvas canvas) {
+    if (gaps.isEmpty) return;
+    final radius = math.max(4.0, layout.cellWidth * 0.45);
+    final paint = Paint()..color = AppTheme.coralDeep.withValues(alpha: 0.55);
+    final halo = Paint()..color = AppTheme.sun.withValues(alpha: 0.35);
+    for (final gap in gaps) {
+      final point = layout.maskToScreen(gap);
+      canvas.drawCircle(point, radius * 1.6, halo);
+      canvas.drawCircle(point, radius, paint);
+    }
   }
 
-  void _paintInk(Canvas canvas, List<Offset> points, Rect rect) {
+  void _paintInk(Canvas canvas, List<Offset> points) {
     if (points.isEmpty) return;
-    Offset toPx(Offset point) => Offset(
-          rect.left + point.dx * rect.width,
-          rect.top + point.dy * rect.height,
-        );
+    final width = math.max(4.0, layout.cellWidth * 0.085);
     final path = Path();
-    final first = toPx(points.first);
+    final first = layout.toScreen(points.first);
     path.moveTo(first.dx, first.dy);
     if (points.length == 1) {
       canvas.drawCircle(
         first,
-        rect.width * 0.032,
+        width * 0.62,
         Paint()..color = AppTheme.rainbow.first,
       );
       return;
     }
     for (var i = 1; i < points.length - 1; i++) {
-      final current = toPx(points[i]);
-      final next = toPx(points[i + 1]);
+      final current = layout.toScreen(points[i]);
+      final next = layout.toScreen(points[i + 1]);
       final middle = Offset(
         (current.dx + next.dx) / 2,
         (current.dy + next.dy) / 2,
       );
       path.quadraticBezierTo(current.dx, current.dy, middle.dx, middle.dy);
     }
-    final last = toPx(points.last);
+    final last = layout.toScreen(points.last);
     path.lineTo(last.dx, last.dy);
 
     final bounds = path.getBounds();
@@ -273,7 +406,7 @@ class GuideTracePainter extends CustomPainter {
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = rect.width * 0.055
+        ..strokeWidth = width
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..shader = shader,
@@ -282,8 +415,10 @@ class GuideTracePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant GuideTracePainter oldDelegate) =>
-      oldDelegate.text != text ||
+      oldDelegate.layout.text != layout.text ||
+      oldDelegate.layout.glyphRect != layout.glyphRect ||
+      oldDelegate.layout.scale != layout.scale ||
       oldDelegate.strokes != strokes ||
-      oldDelegate.guideScale != guideScale ||
+      oldDelegate.gaps != gaps ||
       oldDelegate.fontFamily != fontFamily;
 }

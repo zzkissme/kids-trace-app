@@ -13,6 +13,7 @@ import '../models/celebration.dart';
 import '../models/child_profile.dart';
 import '../models/glyph.dart';
 import '../models/learning.dart';
+import '../services/fullscreen/fullscreen.dart';
 import '../services/progress_manager.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
@@ -20,6 +21,7 @@ import '../widgets/assembly_view.dart';
 import '../widgets/celebration_overlay.dart';
 import '../widgets/counting_view.dart';
 import '../widgets/glyph_practice_view.dart';
+import '../widgets/guide_text_layout.dart';
 import '../widgets/korean_word_view.dart';
 import '../widgets/pattern_view.dart';
 import '../widgets/pictures.dart';
@@ -37,6 +39,7 @@ class TracingScreen extends StatefulWidget {
     this.speaker,
     this.initialSubject = Subject.korean,
     this.initialModeId,
+    this.wordMaskOverride,
   });
 
   final ProgressManager manager;
@@ -49,6 +52,9 @@ class TracingScreen extends StatefulWidget {
 
   /// 처음 열 때 보여 줄 세부 메뉴 id
   final String? initialModeId;
+
+  /// 낱말 판정용 안내 글씨 격자를 직접 넣을 때 (테스트용)
+  final GuideTextMask? wordMaskOverride;
 
   @override
   State<TracingScreen> createState() => _TracingScreenState();
@@ -75,6 +81,9 @@ class _TracingScreenState extends State<TracingScreen> {
   /// 숫자 메뉴에서 지금 보고 있는 구간의 시작 인덱스 (0 → 1~10, 10 → 11~20 …).
   int _numberRangeStart = 0;
 
+  /// 전체화면(집중) 모드 — 머리말·메뉴를 숨기고 놀이 판에 자리를 다 준다.
+  bool _focusMode = false;
+
   /// 축하 팝업은 화면 전체 위에 띄운다.
   CelebrationRequest? _celebration;
   int _celebrationSerial = 0;
@@ -90,12 +99,43 @@ class _TracingScreenState extends State<TracingScreen> {
     super.initState();
     _subject = _mode.subject;
     _syncGlyphSelection();
+    // 브라우저에서 Esc 등으로 전체화면을 벗어나면 화면도 원래대로 돌린다.
+    Fullscreen.watch((active) {
+      if (!mounted) return;
+      if (!active && _focusMode) setState(() => _focusMode = false);
+    });
   }
 
   @override
   void dispose() {
     _speaker.stop();
+    if (_focusMode) Fullscreen.exit();
     super.dispose();
+  }
+
+  /// 전체화면 켜기/끄기 — 브라우저 전체화면을 먼저 시도하고, 막힌 브라우저에서는
+  /// 앱 화면만 넓혀 쓰게 한 뒤 방법을 알려 준다.
+  Future<void> _toggleFullscreen() async {
+    if (_focusMode) {
+      await Fullscreen.exit();
+      if (!mounted) return;
+      setState(() => _focusMode = false);
+      return;
+    }
+    final expanded = await Fullscreen.enter();
+    if (!mounted) return;
+    setState(() => _focusMode = true);
+    if (expanded) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            "사파리에서는 공유 버튼 → '홈 화면에 추가'로 열면 전체화면으로 쓸 수 있어요",
+          ),
+          duration: Duration(seconds: 7),
+        ),
+      );
   }
 
   // ------------------------------------------------------------ 목록·선택
@@ -607,6 +647,18 @@ class _TracingScreenState extends State<TracingScreen> {
               ),
               SizedBox(height: 8),
               Text(
+                '• 전체화면: 위쪽 [전체화면]을 누르면 메뉴를 감추고 놀이 판을 '
+                '화면 가득 넓혀요. [원래대로]로 돌아옵니다. '
+                '아이폰 사파리는 브라우저 전체화면을 막아 두어서, '
+                '공유 → [홈 화면에 추가]로 열면 전체화면처럼 쓸 수 있어요.',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 낱말은 안내 글씨 모양과 견주어 봐요. 아무렇게나 그으면 칭찬 대신 '
+                '다시 써 보자는 말과 함께 못 채운 자리를 짚어 줍니다.',
+              ),
+              SizedBox(height: 8),
+              Text(
                 '• 국어: 자음 14자 · 모음 10자 · 가나다 14자 · 자모 조립(자음+모음) · '
                 '낱말 8개 · 소리 퀴즈 10문제',
               ),
@@ -679,26 +731,7 @@ class _TracingScreenState extends State<TracingScreen> {
                     ),
                   ),
                   child: SafeArea(
-                    child: Column(
-                      children: <Widget>[
-                        _TopBar(
-                          manager: _manager,
-                          subject: _subject,
-                          onSubjectChanged: _switchSubject,
-                          onPracticeTap: _openPracticePad,
-                          onChildTap: _showChildSheet,
-                          onInfoTap: _showAbout,
-                        ),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final wide = constraints.maxWidth >= 1000;
-                              return wide ? _buildWide() : _buildNarrow();
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: _focusMode ? _buildFocusBody() : _buildHomeBody(),
                   ),
                 ),
               ),
@@ -724,17 +757,59 @@ class _TracingScreenState extends State<TracingScreen> {
     );
   }
 
+  Widget _buildHomeBody() {
+    return Column(
+      children: <Widget>[
+        _TopBar(
+          manager: _manager,
+          subject: _subject,
+          onSubjectChanged: _switchSubject,
+          onPracticeTap: _openPracticePad,
+          onChildTap: _showChildSheet,
+          onInfoTap: _showAbout,
+          onFullscreenTap: _toggleFullscreen,
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 1000;
+              return wide ? _buildWide() : _buildNarrow();
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 전체화면(집중) 모드 — 메뉴·머리말을 감추고 놀이 판에 화면을 다 준다.
+  Widget _buildFocusBody() {
+    return Column(
+      children: <Widget>[
+        _FocusBar(
+          title: '${_subject.label} · ${_mode.label}',
+          onExit: _toggleFullscreen,
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+            child: _buildStage(),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildWide() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          SizedBox(width: 250, child: _buildPickerPanel()),
-          const SizedBox(width: 16),
+          SizedBox(width: 232, child: _buildPickerPanel()),
+          const SizedBox(width: 12),
           Expanded(child: _buildStage()),
-          const SizedBox(width: 16),
-          SizedBox(width: 250, child: _buildInfoPanel()),
+          const SizedBox(width: 12),
+          SizedBox(width: 232, child: _buildInfoPanel()),
         ],
       ),
     );
@@ -763,7 +838,7 @@ class _TracingScreenState extends State<TracingScreen> {
           ],
           if (_mode.kind == ModeKind.word) ...<Widget>[
             const SizedBox(height: 8),
-            SizedBox(height: 64, child: _buildWordStrip()),
+            SizedBox(height: 56, child: _buildWordStrip()),
           ],
           const SizedBox(height: 10),
           Expanded(child: _buildStage()),
@@ -811,6 +886,7 @@ class _TracingScreenState extends State<TracingScreen> {
           manager: _manager,
           speaker: _speaker,
           word: _activeWord,
+          maskOverride: widget.wordMaskOverride,
           onCompleted: _onWordCompleted,
           onPrevious: _previousWord,
           onNext: _nextWord,
@@ -1244,7 +1320,7 @@ class _TracingScreenState extends State<TracingScreen> {
               icon: Icons.draw_rounded,
               title: '따라 쓰는 법',
               body: '연한 글씨 위에 손가락으로 천천히 따라 써 보세요. '
-                  '다 쓴 뒤 [다 썼어요]를 누르면 별을 받아요.',
+                  '글자 모양을 따라 쓴 뒤 [다 썼어요]를 누르면 별을 받아요.',
             ),
             const SizedBox(height: 10),
             _StarsSummary(
@@ -1324,6 +1400,7 @@ class _TopBar extends StatelessWidget {
     required this.onPracticeTap,
     required this.onChildTap,
     required this.onInfoTap,
+    required this.onFullscreenTap,
   });
 
   final ProgressManager manager;
@@ -1332,6 +1409,7 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onPracticeTap;
   final VoidCallback onChildTap;
   final VoidCallback onInfoTap;
+  final VoidCallback onFullscreenTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1388,7 +1466,7 @@ class _TopBar extends StatelessWidget {
         ];
 
         final trailing = <Widget>[
-          if (!tight)
+          if (!tight && constraints.maxWidth >= 620)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
@@ -1414,6 +1492,12 @@ class _TopBar extends StatelessWidget {
               ),
             ),
           SizedBox(width: tight ? 0 : 8),
+          _FullscreenButton(
+            active: false,
+            compact: constraints.maxWidth < 760,
+            onTap: onFullscreenTap,
+          ),
+          const SizedBox(width: 4),
           IconButton(
             onPressed: onInfoTap,
             tooltip: '안내',
@@ -1444,7 +1528,7 @@ class _TopBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 84),
+                    constraints: BoxConstraints(maxWidth: tight ? 58 : 84),
                     child: Text(
                       manager.activeChild.name,
                       maxLines: 1,
@@ -1474,8 +1558,8 @@ class _TopBar extends StatelessWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    ...branding,
-                    const Spacer(),
+                    Expanded(child: Row(children: branding)),
+                    const SizedBox(width: 6),
                     ...trailing,
                   ],
                 ),
@@ -1527,6 +1611,117 @@ class _TopBar extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 전체화면 켜기/끄기 버튼 — 위쪽 막대와 집중 모드 막대에서 같이 쓴다.
+class _FullscreenButton extends StatelessWidget {
+  const _FullscreenButton({
+    required this.active,
+    required this.compact,
+    required this.onTap,
+  });
+
+  /// 지금 전체화면(집중) 모드인지
+  final bool active;
+
+  /// 좁은 화면에서는 글자 없이 아이콘만
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = active ? '원래대로' : '전체화면';
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 12,
+              vertical: 9,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  active
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  size: 22,
+                  color: active ? AppTheme.coralDeep : AppTheme.softNavy,
+                ),
+                if (!compact) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: active ? AppTheme.coralDeep : AppTheme.softNavy,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 전체화면(집중) 모드의 얇은 막대 — 지금 놀이 이름과 돌아가기 버튼만 둔다.
+class _FocusBar extends StatelessWidget {
+  const _FocusBar({required this.title, required this.onExit});
+
+  final String title;
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 10, 4),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: <Color>[AppTheme.coral, AppTheme.sun],
+              ),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: const Icon(
+              Icons.gesture_rounded,
+              color: Colors.white,
+              size: 17,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.softNavy,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _FullscreenButton(active: true, compact: false, onTap: onExit),
+        ],
+      ),
     );
   }
 }
