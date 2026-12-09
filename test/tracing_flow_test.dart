@@ -125,6 +125,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('시작점에서 시작해도 획을 벗어나 갈겨쓰면 완성되지 않는다', (tester) async {
+    final manager = await pumpApp(tester);
+    final glyph = GlyphData.byId('c_nieun')!;
+    final rect = boardRect(tester);
+    final stroke = glyph.strokes.first;
+    final geometry = StrokeGeometry.fromStroke(stroke);
+
+    // 시작점에서 손을 대지만 획을 따라가지 않고 판 아래쪽으로 마구 흔든다.
+    final gesture =
+        await tester.startGesture(toGlobal(rect, geometry.start));
+    for (var i = 1; i <= 24; i++) {
+      final point = Offset(
+        geometry.start.dx + (i.isEven ? 0.02 : -0.02),
+        geometry.start.dy + i * 0.035,
+      );
+      await gesture.moveTo(toGlobal(rect, point));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('참 잘했어요!'), findsNothing);
+    expect(find.text('1 / 1획'), findsOneWidget);
+    expect(manager.starsFor('c_nieun'), 0);
+  });
+
   testWidgets('엉뚱한 곳에서 시작하면 획이 그어지지 않는다', (tester) async {
     final manager = await pumpApp(tester);
     final rect = boardRect(tester);
