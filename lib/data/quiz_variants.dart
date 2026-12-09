@@ -81,7 +81,7 @@ class QuizVariants {
             id: 'ct_v_${count}_${picture.name}',
             count: count,
             picture: picture,
-            choices: _numberChoices(count),
+            choices: _numberChoices(count, min: 1),
           ),
         );
       }
@@ -214,13 +214,16 @@ class QuizVariants {
 
   // ------------------------------------------------------------------ 보기 만들기
 
-  /// 0~10 안에서 정답과 가까운 숫자 네 개 (정답 포함, 서로 다름)
-  static List<int> _numberChoices(int answer) {
+  /// 정답과 가까운 숫자 네 개 (정답 포함, 서로 다름)
+  ///
+  /// [min] 은 보기에 나올 수 있는 가장 작은 수 — 수 세기에서는 0개를 보기로
+  /// 내지 않도록 1로 둔다.
+  static List<int> _numberChoices(int answer, {int min = 0}) {
     final values = <int>[answer];
     for (final delta in <int>[1, -1, 2, -2, 3, -3, 4, -4]) {
       if (values.length >= 4) break;
       final candidate = answer + delta;
-      if (candidate < 0 || candidate > 10) continue;
+      if (candidate < min || candidate > 10) continue;
       if (values.contains(candidate)) continue;
       values.add(candidate);
     }

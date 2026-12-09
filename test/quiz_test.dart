@@ -147,10 +147,7 @@ void main() {
       }
 
       expectUniqueIds(QuizVariants.countingPool.map((e) => e.id), '세기');
-      expectUniqueIds(
-        QuizVariants.comparePool.map((e) => '${e.id}'),
-        '비교',
-      );
+      expectUniqueIds(QuizVariants.comparePool.map((e) => e.id), '비교');
       expectUniqueIds(QuizVariants.patternPool.map((e) => e.id), '규칙');
       expectUniqueIds(QuizVariants.arithmeticPool.map((e) => e.id), '더하기');
       expectUniqueIds(QuizVariants.soundPool.map((e) => e.id), '소리');
@@ -162,6 +159,11 @@ void main() {
         expect(activity.choices, hasLength(4), reason: activity.id);
         expect(activity.choices.toSet().length, 4, reason: activity.id);
         expect(activity.choices, contains(activity.count), reason: activity.id);
+        expect(
+          activity.choices.every((choice) => choice >= 1),
+          isTrue,
+          reason: '${activity.id} — 수 세기 보기에 0개는 넣지 않는다',
+        );
       }
     });
 
