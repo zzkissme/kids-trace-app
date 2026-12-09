@@ -6,6 +6,7 @@ import 'package:kids_trace_app/services/fullscreen/fullscreen.dart';
 import 'package:kids_trace_app/services/progress_manager.dart';
 import 'package:kids_trace_app/services/progress_store_base.dart';
 import 'package:kids_trace_app/theme/app_theme.dart';
+import 'package:kids_trace_app/widgets/guide_trace_board.dart';
 import 'package:kids_trace_app/widgets/tracing_board.dart';
 import 'package:kids_trace_app/widgets/practice_pad.dart';
 
@@ -106,6 +107,33 @@ void main() {
     expect(find.text('다 썼어요'), findsOneWidget);
     expect(find.text('지우기'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('전체화면을 켜고 꺼도 그리던 선이 남는다', (tester) async {
+    await pumpApp(tester, modeId: 'k_word');
+    final board = find.byType(GuideTraceBoard);
+    final box = tester.renderObject<RenderBox>(board);
+    final origin = box.localToGlobal(Offset.zero);
+    // 낱말 판 가운데에 짧게 그어 둔다.
+    final start = origin + box.size.center(Offset.zero);
+    final gesture = await tester.startGesture(start);
+    for (var i = 1; i <= 10; i++) {
+      await gesture.moveTo(start + Offset(i * 8.0, i * 4.0));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 80));
+
+    final state = tester.state<GuideTraceBoardState>(board);
+    expect(state.hasInk, isTrue);
+
+    await tester.tap(find.text('전체화면'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('원래대로'), findsOneWidget);
+    // 판이 새로 만들어지지 않고 그은 선이 그대로 남는다.
+    expect(tester.state<GuideTraceBoardState>(find.byType(GuideTraceBoard)).hasInk,
+        isTrue);
   });
 
   testWidgets('폰 폭에서도 전체화면을 켜고 끌 수 있다', (tester) async {

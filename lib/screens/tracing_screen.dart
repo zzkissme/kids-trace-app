@@ -84,6 +84,9 @@ class _TracingScreenState extends State<TracingScreen> {
   /// 전체화면(집중) 모드 — 머리말·메뉴를 숨기고 놀이 판에 자리를 다 준다.
   bool _focusMode = false;
 
+  /// 놀이 판을 전체화면 전환 뒤에도 같은 요소로 이어 붙이는 열쇠
+  final GlobalKey _stageKey = GlobalKey();
+
   /// 축하 팝업은 화면 전체 위에 띄운다.
   CelebrationRequest? _celebration;
   int _celebrationSerial = 0;
@@ -847,7 +850,12 @@ class _TracingScreenState extends State<TracingScreen> {
     );
   }
 
+  /// 놀이 판 — 전체화면을 켜고 꺼도 그리던 선이 그대로 남도록 같은 자리에 둔다.
   Widget _buildStage() {
+    return KeyedSubtree(key: _stageKey, child: _buildStageBody());
+  }
+
+  Widget _buildStageBody() {
     switch (_mode.kind) {
       case ModeKind.glyph:
         return GlyphBoardPanel(
