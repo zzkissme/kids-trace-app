@@ -37,7 +37,10 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
   ];
 
   static const List<String> _sizeLabels = <String>['작게', '보통', '크게'];
-  static const List<double> _sizeScales = <double>[0.82, 1.0, 1.18];
+
+  /// 글자 하나가 한 줄을 다 쓰므로, 칸 크기는 그 줄에서 쓸 수 있는 가장 큰
+  /// 칸에 대한 비율로 정한다. (한 줄을 거의 다 채우는 `크게`가 1.0)
+  static const List<double> _sizeScales = <double>[0.80, 0.95, 1.0];
 
   late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
   late final TextEditingController _controller = TextEditingController(
@@ -224,12 +227,13 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
                   '아이 이름이나 배운 낱말을 넣어 주세요.'),
               SizedBox(height: 12),
               Text(
-                '2. 글자마다 칸이 만들어져요.',
+                '2. 글자마다 한 줄씩 칸이 만들어져요.',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 6),
               Text('주황 테두리 칸은 연한 글자와 획순 점선·번호가 있는 따라쓰기 칸, '
-                  '그 옆 칸은 십자 점선만 있는 혼자 쓰기 칸이에요.'),
+                  '그 옆 칸은 십자 점선만 있는 혼자 쓰기 칸이에요. '
+                  '글자가 많으면 위아래로 넘겨서 써요.'),
               SizedBox(height: 12),
               Text(
                 '3. 칸 안에 손가락으로 쓰면 돼요.',
@@ -890,7 +894,10 @@ class _PracticeControls extends StatelessWidget {
   }
 }
 
-/// 연습장 본문 — 글자마다 따라쓰기 칸과 빈칸을 늘어놓는다.
+/// 연습장 본문 — 글자마다 따라쓰기 칸과 빈칸을 **한 줄에 하나씩** 늘어놓는다.
+///
+/// 한 글자가 한 줄을 다 쓰기 때문에 칸이 넓어 손가락으로 쓰기 편하고,
+/// 글자가 여러 개면 위아래로 넘겨 가며 쓴다.
 class _PracticeSheet extends StatelessWidget {
   const _PracticeSheet({
     required this.chars,
@@ -920,6 +927,44 @@ class _PracticeSheet extends StatelessWidget {
   final ValueChanged<PracticeChar> onSpeakChar;
   final ValueChanged<int> onClearBlock;
 
+  /// 같은 종류의 칸 사이 간격
+  static const double _cellGap = 8;
+
+  /// 따라쓰기 칸과 빈칸 사이 간격
+  static const double _groupGap = 14;
+
+  /// 본문 좌우 여백 (SingleChildScrollView padding 과 같아야 넘치지 않는다)
+  static const double _rowInset = 16;
+
+  /// 스크롤바가 칸을 가리지 않게 남겨 두는 폭
+  static const double _scrollBarRoom = 8;
+
+  /// 아무리 좁아도 이만큼은 보이게
+  static const double _minCell = 44;
+
+  /// 화면이 아주 넓어도 칸이 지나치게 커지지는 않게
+  static const double _maxCell = 420;
+
+  /// 한 글자의 칸 사이 간격 합
+  static double _gapFor(int guides, int blanks) =>
+      math.max(0, guides - 1) * _cellGap +
+      math.max(0, blanks - 1) * _cellGap +
+      (guides > 0 && blanks > 0 ? _groupGap : 0);
+
+  /// 한 줄(글자 하나)에서 쓸 수 있는 가장 큰 칸의 한 변 길이.
+  /// (줄 너비에서 좌우 여백·스크롤바 자리·칸 사이 간격을 빼고 칸 수로 나눈다)
+  static double _widestCellFor(
+    double rowWidth,
+    int guides,
+    int blanks,
+  ) {
+    final perBlock = guides + blanks;
+    if (perBlock <= 0) return _minCell;
+    final usable =
+        rowWidth - 2 * _rowInset - _scrollBarRoom - _gapFor(guides, blanks);
+    return math.min(math.max(0.0, usable) / perBlock, _maxCell);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (chars.isEmpty) {
@@ -927,34 +972,31 @@ class _PracticeSheet extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final perBlock = guideCount + blankCount;
-        const gap = 8.0;
-        const padding = 32.0;
-        const wrapSpacing = 22.0;
-        final twoBlocks = width >= 780;
-        final perRow = twoBlocks ? 2 : 1;
-        final fixedPerRow = perRow * ((perBlock - 1) * gap + 14);
-        final usable = width - padding - (perRow - 1) * wrapSpacing - 6;
-        final perRowCell = (usable - fixedPerRow) / (perRow * perBlock);
-        // 크게 골라도 한 줄 밖으로 나가지 않게 한 번 더 막아 준다.
-        final singleCell =
-            (width - padding - ((perBlock - 1) * gap + 14)) / perBlock;
+        final widest = _widestCellFor(
+          constraints.maxWidth,
+          guideCount,
+          blankCount,
+        );
+        // 칸 크기 설정은 이 줄에서 쓸 수 있는 가장 큰 칸에 대한 비율이다.
         final cellSize = math.max(
-          48.0,
-          math.min(perRowCell * sizeScale, singleCell),
-        ).clamp(48.0, 190.0);
-        final blockWidth = perBlock * cellSize + (perBlock - 1) * gap + 14;
+          math.min(widest * sizeScale, widest),
+          math.min(_minCell, widest),
+        );
+        final blockWidth =
+            (guideCount + blankCount) * cellSize + _gapFor(guideCount, blankCount);
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 26),
-          children: <Widget>[
-            Wrap(
-              spacing: 22,
-              runSpacing: 16,
-              children: <Widget>[
-                for (var i = 0; i < chars.length; i++)
-                  _CharacterBlock(
+        // 글자마다 한 줄. 칸에 그은 획이 스크롤해도 지워지지 않도록
+        // (화면 밖으로 밀린 줄이 버려지지 않도록) Column 으로 모두 이어 둔다.
+        return SingleChildScrollView(
+          key: const ValueKey<String>('practice-sheet-scroll'),
+          padding: const EdgeInsets.fromLTRB(_rowInset, 6, _rowInset, 26),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (var i = 0; i < chars.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 18),
+                Center(
+                  child: _CharacterBlock(
                     char: chars[i],
                     blockIndex: i,
                     cellSize: cellSize,
@@ -968,9 +1010,10 @@ class _PracticeSheet extends StatelessWidget {
                     onSpeak: () => onSpeakChar(chars[i]),
                     onClearBlock: () => onClearBlock(i),
                   ),
+                ),
               ],
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -1011,7 +1054,7 @@ class _CharacterBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final cells = <Widget>[];
     for (var i = 0; i < guideCount; i++) {
-      if (i > 0) cells.add(const SizedBox(width: 8));
+      if (i > 0) cells.add(const SizedBox(width: _PracticeSheet._cellGap));
       cells.add(
         PracticeCell(
           key: ValueKey<String>('practice-${char.symbol}-guide-$i'),
@@ -1031,9 +1074,11 @@ class _CharacterBlock extends StatelessWidget {
         ),
       );
     }
-    cells.add(const SizedBox(width: 14));
+    if (guideCount > 0 && blankCount > 0) {
+      cells.add(const SizedBox(width: _PracticeSheet._groupGap));
+    }
     for (var i = 0; i < blankCount; i++) {
-      if (i > 0) cells.add(const SizedBox(width: 8));
+      if (i > 0) cells.add(const SizedBox(width: _PracticeSheet._cellGap));
       cells.add(
         PracticeCell(
           key: ValueKey<String>('practice-${char.symbol}-blank-$i'),
