@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/practice_input.dart';
+import '../services/export/practice_image_export.dart';
+import '../services/practice_ink_book.dart';
+import '../services/practice_sheet_image.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
 import 'practice_cell.dart';
@@ -50,6 +53,10 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
   int _clearToken = 0;
   final Map<int, int> _blockClears = <int, int>{};
 
+  /// 칸마다 그은 획 (그림으로 저장·공유할 때 쓴다)
+  final PracticeInkBook _inkBook = PracticeInkBook();
+  bool _exporting = false;
+
   @override
   void dispose() {
     _controller.dispose();
@@ -90,12 +97,107 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
       _clearToken++;
       _blockClears.clear();
     });
+    _inkBook.clear();
   }
 
   void _clearBlock(int index) {
     setState(() {
       _blockClears[index] = (_blockClears[index] ?? 0) + 1;
     });
+  }
+
+  /// 저장할 파일 이름 (예: `practice-20261210-0443.png`)
+  String _fileName([DateTime? now]) {
+    final time = now ?? DateTime.now();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return 'practice-${time.year}${two(time.month)}${two(time.day)}'
+        '-${two(time.hour)}${two(time.minute)}.png';
+  }
+
+  void _notify(String message) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+  }
+
+  String get _currentText => _chars.map((char) => char.symbol).join();
+
+  Future<void> _saveImage() => _exportImage(share: false);
+
+  Future<void> _shareImage() => _exportImage(share: true);
+
+  /// 연습장 전체를 그림으로 만들어 내려받거나 공유한다.
+  ///
+  /// 화면에 보이는 부분만 캡처하지 않고 글자마다 칸과 그은 획을 다시 그리므로,
+  /// 스크롤 밖으로 밀린 칸까지 한 장에 담긴다.
+  Future<void> _exportImage({required bool share}) async {
+    if (_exporting) return;
+    if (_chars.isEmpty) {
+      _notify('위 칸에 글자를 적으면 그림으로 만들 수 있어요');
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      final bytes = await PracticeSheetImage.render(
+        chars: _chars,
+        guideCount: _guideCount,
+        blankCount: _blankCount,
+        penColor: _penColors[_penIndex],
+        showStrokeGuide: _showStrokeGuide,
+        ink: _inkBook,
+        fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+      );
+      if (!mounted) return;
+      final fileName = _fileName();
+      if (share) {
+        final outcome = await sharePracticeImage(
+          bytes,
+          fileName: fileName,
+          title: '따라쓰기 연습장',
+          text: '$_currentText 따라쓰기 연습장',
+        );
+        if (!mounted) return;
+        if (outcome == ImageExportOutcome.cancelled) return;
+        if (outcome == ImageExportOutcome.done) {
+          _notify('공유 창을 열었어요. 사진 저장이나 카카오톡으로 보내 보세요');
+          return;
+        }
+        // 공유를 지원하지 않는 브라우저면 저장으로 대신한다.
+        final saved = await savePracticeImage(bytes, fileName: fileName);
+        if (!mounted) return;
+        _notify(
+          switch (saved) {
+            ImageExportOutcome.done => '이 브라우저는 공유를 지원하지 않아 이미지로 저장했어요',
+            ImageExportOutcome.unsupported => '이 기기에서는 공유를 지원하지 않아요',
+            _ => '공유하지 못했어요. 잠시 뒤 다시 해 주세요',
+          },
+        );
+        return;
+      }
+      final outcome = await savePracticeImage(bytes, fileName: fileName);
+      if (!mounted) return;
+      _notify(
+        switch (outcome) {
+          ImageExportOutcome.done => '연습장을 이미지로 저장했어요 ($fileName)',
+          ImageExportOutcome.unsupported => '이 기기에서는 이미지로 저장할 수 없어요',
+          _ => '이미지를 저장하지 못했어요. 잠시 뒤 다시 해 주세요',
+        },
+      );
+    } catch (_) {
+      if (mounted) _notify('연습장 그림을 만들지 못했어요. 잠시 뒤 다시 해 주세요');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   void _showGuide() {
@@ -141,6 +243,16 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
               SizedBox(height: 6),
               Text('따라쓰기 칸 수와 빈칸 수, 칸 크기(작게·보통·크게), '
                   '크레파스 색을 골라 보세요.'),
+              SizedBox(height: 12),
+              Text(
+                '5. 다 쓴 연습장은 그림으로 남길 수 있어요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('[이미지 저장]은 연습장 전체를 그림 파일로 내려받고, '
+                  '[공유하기]는 사진 저장·카카오톡 같은 공유 창으로 넘겨요. '
+                  '아직 아무것도 쓰지 않은 연습장도 그대로 저장할 수 있어 '
+                  '출력해서 쓰는 연습지로도 좋아요.'),
             ],
           ),
         ),
@@ -198,6 +310,9 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
                       onGuideToggle: (value) =>
                           setState(() => _showStrokeGuide = value),
                       onClearAll: _clearAll,
+                      onSaveImage: _saveImage,
+                      onShareImage: _shareImage,
+                      exporting: _exporting,
                     );
 
                     final sheet = _PracticeSheet(
@@ -209,6 +324,7 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
                       showStrokeGuide: _showStrokeGuide,
                       clearToken: _clearToken,
                       blockClears: _blockClears,
+                      inkBook: _inkBook,
                       speaker: _speaker,
                       onSpeakChar: _speakChar,
                       onClearBlock: _clearBlock,
@@ -349,6 +465,9 @@ class _PracticeControls extends StatelessWidget {
     required this.onPenChanged,
     required this.onGuideToggle,
     required this.onClearAll,
+    required this.onSaveImage,
+    required this.onShareImage,
+    required this.exporting,
   });
 
   final bool wide;
@@ -368,6 +487,9 @@ class _PracticeControls extends StatelessWidget {
   final ValueChanged<int> onPenChanged;
   final ValueChanged<bool> onGuideToggle;
   final VoidCallback onClearAll;
+  final VoidCallback onSaveImage;
+  final VoidCallback onShareImage;
+  final bool exporting;
 
   static const List<({int guide, int blank, String label})> _layouts =
       <({int guide, int blank, String label})>[
@@ -510,6 +632,50 @@ class _PracticeControls extends StatelessWidget {
       ),
     );
 
+    final exportButtons = Row(
+      children: <Widget>[
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: exporting ? null : onSaveImage,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.coralDeep,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.download_rounded, size: 19),
+            label: const Text(
+              '이미지 저장',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: exporting ? null : onShareImage,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.teal,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.ios_share_rounded, size: 19),
+            label: const Text(
+              '공유하기',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ),
+      ],
+    );
+
     if (wide) {
       return Container(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -575,6 +741,8 @@ class _PracticeControls extends StatelessWidget {
             guideSwitch,
             const SizedBox(height: 10),
             clearButton,
+            const SizedBox(height: 12),
+            exportButtons,
           ],
         ),
       );
@@ -711,6 +879,8 @@ class _PracticeControls extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 6),
+          exportButtons,
         ],
       ),
     );
@@ -728,6 +898,7 @@ class _PracticeSheet extends StatelessWidget {
     required this.showStrokeGuide,
     required this.clearToken,
     required this.blockClears,
+    required this.inkBook,
     required this.speaker,
     required this.onSpeakChar,
     required this.onClearBlock,
@@ -741,6 +912,7 @@ class _PracticeSheet extends StatelessWidget {
   final bool showStrokeGuide;
   final int clearToken;
   final Map<int, int> blockClears;
+  final PracticeInkBook inkBook;
   final LetterSpeaker speaker;
   final ValueChanged<PracticeChar> onSpeakChar;
   final ValueChanged<int> onClearBlock;
@@ -781,6 +953,7 @@ class _PracticeSheet extends StatelessWidget {
                 for (var i = 0; i < chars.length; i++)
                   _CharacterBlock(
                     char: chars[i],
+                    blockIndex: i,
                     cellSize: cellSize,
                     blockWidth: blockWidth,
                     guideCount: guideCount,
@@ -788,6 +961,7 @@ class _PracticeSheet extends StatelessWidget {
                     penColor: penColor,
                     showStrokeGuide: showStrokeGuide,
                     clearToken: clearToken + (blockClears[i] ?? 0),
+                    inkBook: inkBook,
                     onSpeak: () => onSpeakChar(chars[i]),
                     onClearBlock: () => onClearBlock(i),
                   ),
@@ -804,6 +978,7 @@ class _PracticeSheet extends StatelessWidget {
 class _CharacterBlock extends StatelessWidget {
   const _CharacterBlock({
     required this.char,
+    required this.blockIndex,
     required this.cellSize,
     required this.blockWidth,
     required this.guideCount,
@@ -811,11 +986,13 @@ class _CharacterBlock extends StatelessWidget {
     required this.penColor,
     required this.showStrokeGuide,
     required this.clearToken,
+    required this.inkBook,
     required this.onSpeak,
     required this.onClearBlock,
   });
 
   final PracticeChar char;
+  final int blockIndex;
   final double cellSize;
   final double blockWidth;
   final int guideCount;
@@ -823,6 +1000,7 @@ class _CharacterBlock extends StatelessWidget {
   final Color penColor;
   final bool showStrokeGuide;
   final int clearToken;
+  final PracticeInkBook inkBook;
   final VoidCallback onSpeak;
   final VoidCallback onClearBlock;
 
@@ -841,6 +1019,12 @@ class _CharacterBlock extends StatelessWidget {
           clearToken: clearToken,
           size: cellSize,
           index: i,
+          inkBook: inkBook,
+          slotId: PracticeInkBook.slotId(
+            blockIndex,
+            isGuide: true,
+            index: i,
+          ),
         ),
       );
     }
@@ -857,6 +1041,12 @@ class _CharacterBlock extends StatelessWidget {
           clearToken: clearToken,
           size: cellSize,
           index: i,
+          inkBook: inkBook,
+          slotId: PracticeInkBook.slotId(
+            blockIndex,
+            isGuide: false,
+            index: i,
+          ),
         ),
       );
     }

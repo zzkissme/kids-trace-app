@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../data/practice_input.dart';
 import '../engine/tracing_engine.dart';
+import '../services/practice_ink_book.dart';
 import '../theme/app_theme.dart';
 
 /// 연습장 한 칸.
@@ -21,6 +22,8 @@ class PracticeCell extends StatefulWidget {
     required this.clearToken,
     required this.size,
     this.index = 0,
+    this.inkBook,
+    this.slotId,
   });
 
   final PracticeChar char;
@@ -40,6 +43,12 @@ class PracticeCell extends StatefulWidget {
   /// 같은 글자 안에서 몇 번째 칸인지 (열쇠·안내용)
   final int index;
 
+  /// 이 칸에 그은 획을 모아 두는 곳 (연습장 전체를 그림으로 만들 때 쓴다).
+  final PracticeInkBook? inkBook;
+
+  /// [inkBook] 안에서 이 칸을 가리키는 이름
+  final String? slotId;
+
   @override
   State<PracticeCell> createState() => PracticeCellState();
 }
@@ -52,6 +61,12 @@ class PracticeCellState extends State<PracticeCell> {
   /// 지금 그리고 있는 획 (손을 떼면 `null`)
   List<Offset>? _current;
   bool _drawing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _publishInk();
+  }
 
   bool get hasInk => _strokes.isNotEmpty;
 
@@ -70,6 +85,7 @@ class PracticeCellState extends State<PracticeCell> {
       _strokes.clear();
       _current = null;
       _drawing = false;
+      _publishInk();
     }
   }
 
@@ -80,6 +96,16 @@ class PracticeCellState extends State<PracticeCell> {
       _current = null;
       _drawing = false;
     });
+    _publishInk();
+  }
+
+  /// 그은 획을 연습장 기록([PracticeCell.inkBook])에 알려 준다.
+  /// 손을 뗄 때마다 한 번씩만 부르면 충분하다.
+  void _publishInk() {
+    final book = widget.inkBook;
+    final slot = widget.slotId;
+    if (book == null || slot == null) return;
+    book.update(slot, _strokes);
   }
 
   Offset _normalize(Offset local, Size size) {
@@ -100,6 +126,7 @@ class PracticeCellState extends State<PracticeCell> {
       _strokes.add(stroke);
       _current = stroke;
     });
+    _publishInk();
   }
 
   void _move(Offset local, Size size) {
@@ -117,6 +144,7 @@ class PracticeCellState extends State<PracticeCell> {
       _drawing = false;
       _current = null;
     });
+    _publishInk();
   }
 
   @override

@@ -63,6 +63,12 @@
 - **크레파스 색** 5가지, **획순 점선·번호 보기** 켜고 끄기, **모두 지우기**, 칸마다 `X` 로 그 칸만 지우기
 - 칸 안에서 그을 때는 연습장이 스크롤되지 않게 해서 획이 끊기지 않습니다. (칸 사이 여백을 밀면 스크롤)
 - 획을 채점하지 않는 자유 연습장입니다. 글자마다 스피커를 눌러 소리를 들을 수 있습니다.
+- **`이미지 저장` · `공유하기`** — 연습장 전체를 한 장의 PNG 그림으로 만듭니다. 화면에 보이는 부분만
+  잘라 담지 않고, 글자마다 칸과 그은 획을 처음부터 다시 그려서 스크롤 밖으로 밀린 칸까지 담깁니다
+  (12글자·`따라 2 · 빈칸 2` 구성도 한 장). `이미지 저장`은 `practice-YYYYMMDD-HHmm.png` 로
+  내려받고, `공유하기`는 브라우저 공유 창(사진 저장 · 카카오톡 등)을 엽니다. 파일 공유를 지원하지
+  않는 브라우저에서는 자동으로 내려받기로 바뀝니다. 아직 아무것도 쓰지 않은 연습장도 저장할 수 있어
+  출력해서 쓰는 연습지로도 좋습니다.
 
 ### 🇰🇷 국어 (6가지)
 
@@ -177,6 +183,12 @@ lib/
       letter_speaker.dart       글자 → 읽을 말·언어, 한국어/영어 음성으로 읽기 (엔진 주입 가능)
       speech_engine_web.dart    웹: Web Speech API (dart:js_interop, 음원 파일 0)
       speech_engine_stub.dart   그 외 플랫폼(테스트·안드로이드 자리) — flutter_tts 로 교체
+    practice_ink_book.dart      연습장 칸마다 그은 획 모음 (그림 저장·공유에 씀)
+    practice_sheet_image.dart   연습장 전체 → 한 장의 PNG (dart:ui 로 직접 그림, 외부 패키지 0)
+    export/
+      practice_image_export.dart  이미지 저장·공유 구현 고르기 (웹 / 그 외)
+      image_export_web.dart       웹: 내려받기 + Web Share API (dart:js_interop)
+      image_export_stub.dart      테스트·안드로이드 자리 — 아직 지원하지 않음
   widgets/
     glyph_practice_view.dart    글자판 머리말·따라쓰기 판·버튼·획 안내 패널·글자 카드
     tracing_board.dart          손가락 입력 · 획 진행 · 축하 연결
@@ -211,6 +223,7 @@ test/
   quiz_test.dart                문제 데이터 검증 + 수 세기·비교·규칙·연산·소리 퀴즈 흐름, 14개 메뉴 × 3크기 스모크
   widget_test.dart              과목 탭·메뉴 전환·메뉴 아이콘·레이아웃(가로/세로/폰) 스모크 테스트
   practice_pad_test.dart        연습장 입력(받침·겹모음·영문·숫자·길이 제한)·칸 구성·크기·그리기·지우기·폰 폭
+  practice_export_test.dart     연습장 그림(PNG 머리말·크기·획 포함·12글자)·칸 획 기록·저장·공유 단추·폰 폭
 tool/screenshots/
   screenshot_test.dart          골든 이미지(스크린샷) 생성 스크립트
   practice_shots_test.dart      연습장·낱말 크기 화면 스크린샷 생성 스크립트
