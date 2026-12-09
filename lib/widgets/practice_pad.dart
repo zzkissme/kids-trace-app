@@ -1,0 +1,1102 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../data/practice_input.dart';
+import '../services/speech/letter_speaker.dart';
+import '../theme/app_theme.dart';
+import 'practice_cell.dart';
+
+/// 연습장 — 부모가 입력한 글자를 획 가이드 칸과 빈칸으로 만들어 주는 화면.
+///
+/// 위에서 글자를 입력하면 그 글자마다 `따라쓰기 칸 + 빈칸`이 만들어지고,
+/// 칸 안에 손가락으로 자유롭게 쓸 수 있다. (획을 채점하지 않는 자유 연습장)
+class PracticePadScreen extends StatefulWidget {
+  const PracticePadScreen({super.key, this.speaker, this.initialText});
+
+  /// 글자 읽기 도우미. 테스트에서 기록용 엔진을 넣을 수 있도록 열어 둔다.
+  final LetterSpeaker? speaker;
+
+  /// 처음 열 때 채워 둘 글자 (없으면 지난번 입력)
+  final String? initialText;
+
+  @override
+  State<PracticePadScreen> createState() => _PracticePadScreenState();
+}
+
+class _PracticePadScreenState extends State<PracticePadScreen> {
+  static const List<Color> _penColors = <Color>[
+    AppTheme.coralDeep,
+    AppTheme.teal,
+    Color(0xFF3FA9F5),
+    Color(0xFF8E7CFF),
+    AppTheme.navy,
+  ];
+
+  static const List<String> _sizeLabels = <String>['작게', '보통', '크게'];
+  static const List<double> _sizeScales = <double>[0.82, 1.0, 1.18];
+
+  late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
+  late final TextEditingController _controller = TextEditingController(
+    text: PracticeInput.clean(widget.initialText ?? PracticeInput.lastInput),
+  );
+
+  late List<PracticeChar> _chars = PracticeInput.parse(_controller.text);
+  int _guideCount = 1;
+  int _blankCount = 2;
+  int _sizeIndex = 1;
+  int _penIndex = 0;
+  bool _showStrokeGuide = true;
+  int _clearToken = 0;
+  final Map<int, int> _blockClears = <int, int>{};
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _speaker.stop();
+    super.dispose();
+  }
+
+  void _updateText(String value) {
+    final cleaned = PracticeInput.clean(value);
+    PracticeInput.lastInput = cleaned;
+    setState(() {
+      _chars = PracticeInput.parse(cleaned);
+      _blockClears.clear();
+    });
+  }
+
+  void _applySample(String text) {
+    _controller.text = text;
+    _controller.selection = TextSelection.collapsed(offset: text.length);
+    _updateText(text);
+  }
+
+  void _speakAll() {
+    final cleaned = PracticeInput.clean(_controller.text);
+    if (cleaned.isEmpty) return;
+    _speaker.speakText(
+      cleaned,
+      language: PracticeInput.languageOf(cleaned),
+    );
+  }
+
+  void _speakChar(PracticeChar char) {
+    _speaker.speakText(char.speakText, language: char.language);
+  }
+
+  void _clearAll() {
+    setState(() {
+      _clearToken++;
+      _blockClears.clear();
+    });
+  }
+
+  void _clearBlock(int index) {
+    setState(() {
+      _blockClears[index] = (_blockClears[index] ?? 0) + 1;
+    });
+  }
+
+  void _showGuide() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(
+          '연습장 이렇게 써요',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                '1. 위 칸에 연습할 글자를 적어요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('한글·영어·숫자를 섞어도 되고, 낱말도 좋아요. '
+                  '아이 이름이나 배운 낱말을 넣어 주세요.'),
+              SizedBox(height: 12),
+              Text(
+                '2. 글자마다 칸이 만들어져요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('주황 테두리 칸은 연한 글자와 획순 점선·번호가 있는 따라쓰기 칸, '
+                  '그 옆 칸은 십자 점선만 있는 혼자 쓰기 칸이에요.'),
+              SizedBox(height: 12),
+              Text(
+                '3. 칸 안에 손가락으로 쓰면 돼요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('칸 오른쪽 위 X 를 누르면 그 칸만, 아래 [모두 지우기]를 누르면 '
+                  '전부 지워져요. 칸 사이 여백을 밀면 위아래로 넘길 수 있어요.'),
+              SizedBox(height: 12),
+              Text(
+                '4. 칸 구성과 크기를 바꿀 수 있어요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('따라쓰기 칸 수와 빈칸 수, 칸 크기(작게·보통·크게), '
+                  '크레파스 색을 골라 보세요.'),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('닫기'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.cream,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[AppTheme.cream, AppTheme.mint, AppTheme.sky],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: <Widget>[
+              _buildHeader(),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= 980;
+                    final controls = _PracticeControls(
+                      wide: wide,
+                      controller: _controller,
+                      guideCount: _guideCount,
+                      blankCount: _blankCount,
+                      sizeIndex: _sizeIndex,
+                      penIndex: _penIndex,
+                      penColors: _penColors,
+                      sizeLabels: _sizeLabels,
+                      showStrokeGuide: _showStrokeGuide,
+                      onTextChanged: _updateText,
+                      onSample: _applySample,
+                      onSpeak: _speakAll,
+                      onLayoutChanged: (guide, blank) => setState(() {
+                        _guideCount = guide;
+                        _blankCount = blank;
+                      }),
+                      onSizeChanged: (index) =>
+                          setState(() => _sizeIndex = index),
+                      onPenChanged: (index) =>
+                          setState(() => _penIndex = index),
+                      onGuideToggle: (value) =>
+                          setState(() => _showStrokeGuide = value),
+                      onClearAll: _clearAll,
+                    );
+
+                    final sheet = _PracticeSheet(
+                      chars: _chars,
+                      guideCount: _guideCount,
+                      blankCount: _blankCount,
+                      sizeScale: _sizeScales[_sizeIndex],
+                      penColor: _penColors[_penIndex],
+                      showStrokeGuide: _showStrokeGuide,
+                      clearToken: _clearToken,
+                      blockClears: _blockClears,
+                      speaker: _speaker,
+                      onSpeakChar: _speakChar,
+                      onClearBlock: _clearBlock,
+                    );
+
+                    if (wide) {
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            SizedBox(width: 340, child: controls),
+                            const SizedBox(width: 16),
+                            Expanded(child: sheet),
+                          ],
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                      child: Column(
+                        children: <Widget>[
+                          controls,
+                          const SizedBox(height: 10),
+                          Expanded(child: sheet),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+      child: Row(
+        children: <Widget>[
+          IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            tooltip: '뒤로',
+            icon: const Icon(Icons.arrow_back_ios_new_rounded),
+            color: AppTheme.softNavy,
+          ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: <Color>[AppTheme.coral, Color(0xFFFFB25C)],
+              ),
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: const Icon(
+              Icons.edit_note_rounded,
+              color: Colors.white,
+              size: 27,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  '연습장',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                Text(
+                  '내가 적은 글자로 획 가이드 칸과 빈칸을 만들어요',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.softNavy,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: _speakAll,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.teal,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            icon: const Icon(Icons.volume_up_rounded, size: 20),
+            label: const Text(
+              '소리 듣기',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+            ),
+          ),
+          IconButton(
+            onPressed: _showGuide,
+            tooltip: '연습장 안내',
+            icon: const Icon(Icons.info_outline_rounded),
+            color: AppTheme.softNavy,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 입력·칸 구성·크기·색을 고르는 부분.
+class _PracticeControls extends StatelessWidget {
+  const _PracticeControls({
+    required this.wide,
+    required this.controller,
+    required this.guideCount,
+    required this.blankCount,
+    required this.sizeIndex,
+    required this.penIndex,
+    required this.penColors,
+    required this.sizeLabels,
+    required this.showStrokeGuide,
+    required this.onTextChanged,
+    required this.onSample,
+    required this.onSpeak,
+    required this.onLayoutChanged,
+    required this.onSizeChanged,
+    required this.onPenChanged,
+    required this.onGuideToggle,
+    required this.onClearAll,
+  });
+
+  final bool wide;
+  final TextEditingController controller;
+  final int guideCount;
+  final int blankCount;
+  final int sizeIndex;
+  final int penIndex;
+  final List<Color> penColors;
+  final List<String> sizeLabels;
+  final bool showStrokeGuide;
+  final ValueChanged<String> onTextChanged;
+  final ValueChanged<String> onSample;
+  final VoidCallback onSpeak;
+  final void Function(int guide, int blank) onLayoutChanged;
+  final ValueChanged<int> onSizeChanged;
+  final ValueChanged<int> onPenChanged;
+  final ValueChanged<bool> onGuideToggle;
+  final VoidCallback onClearAll;
+
+  static const List<({int guide, int blank, String label})> _layouts =
+      <({int guide, int blank, String label})>[
+    (guide: 1, blank: 1, label: '따라 1 · 빈칸 1'),
+    (guide: 1, blank: 2, label: '따라 1 · 빈칸 2'),
+    (guide: 2, blank: 2, label: '따라 2 · 빈칸 2'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final title = const Text(
+      '무엇을 연습할까요?',
+      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+    );
+    final input = TextField(
+        controller: controller,
+        onChanged: onTextChanged,
+        maxLength: PracticeInput.maxLength,
+        textInputAction: TextInputAction.done,
+        style: const TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1,
+        ),
+        decoration: InputDecoration(
+          hintText: '가나다, 사과, 지우, ABC, 123',
+          hintStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFFA7B2C6),
+          ),
+          counterText: '',
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFE3E9F2)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFE3E9F2)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: AppTheme.coral, width: 2),
+          ),
+        ),
+      );
+    final sampleChips = <Widget>[
+      for (final sample in PracticeInput.samples)
+        Padding(
+          padding: const EdgeInsets.only(right: 6, bottom: 6),
+          child: _SampleChip(label: sample, onTap: () => onSample(sample)),
+        ),
+    ];
+    final layoutChips = <Widget>[
+      for (final layout in _layouts)
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: _OptionChip(
+            label: layout.label,
+            selected: layout.guide == guideCount && layout.blank == blankCount,
+            onTap: () => onLayoutChanged(layout.guide, layout.blank),
+          ),
+        ),
+    ];
+    final speakButton = OutlinedButton.icon(
+      onPressed: onSpeak,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: const BorderSide(color: Color(0xFFCFE9E4)),
+      ),
+      icon: const Icon(Icons.volume_up_rounded, size: 19, color: AppTheme.teal),
+      label: const Text(
+        '입력한 글자 읽어 주기',
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w800,
+          color: AppTheme.teal,
+        ),
+      ),
+    );
+    final guideSwitch = Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3D6),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.straighten_rounded,
+            size: 18,
+            color: AppTheme.coralDeep,
+          ),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text(
+              '획순 점선·번호 보기',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF7A4A12),
+              ),
+            ),
+          ),
+          Switch(
+            value: showStrokeGuide,
+            onChanged: onGuideToggle,
+            activeThumbColor: AppTheme.coralDeep,
+          ),
+        ],
+      ),
+    );
+    final clearButton = SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: onClearAll,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          side: const BorderSide(color: Color(0xFFFFD8C8)),
+        ),
+        icon: const Icon(
+          Icons.cleaning_services_rounded,
+          size: 19,
+          color: AppTheme.coralDeep,
+        ),
+        label: const Text(
+          '모두 지우기',
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.coralDeep,
+          ),
+        ),
+      ),
+    );
+
+    if (wide) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: Colors.white, width: 2),
+        ),
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: <Widget>[
+            title,
+            const SizedBox(height: 8),
+            input,
+            const SizedBox(height: 8),
+            Wrap(children: sampleChips),
+            const SizedBox(height: 4),
+            speakButton,
+            const SizedBox(height: 12),
+            const _ControlLabel(icon: Icons.grid_view_rounded, text: '칸 구성'),
+            const SizedBox(height: 6),
+            Wrap(children: layoutChips),
+            const SizedBox(height: 8),
+            const _ControlLabel(
+              icon: Icons.open_in_full_rounded,
+              text: '칸 크기',
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: <Widget>[
+                for (var i = 0; i < sizeLabels.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: _OptionChip(
+                      label: sizeLabels[i],
+                      selected: i == sizeIndex,
+                      center: true,
+                      onTap: () => onSizeChanged(i),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            const _ControlLabel(
+              icon: Icons.color_lens_rounded,
+              text: '크레파스 색',
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                for (var i = 0; i < penColors.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: 10),
+                  _PenDot(
+                    color: penColors[i],
+                    selected: i == penIndex,
+                    onTap: () => onPenChanged(i),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            guideSwitch,
+            const SizedBox(height: 10),
+            clearButton,
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(child: title),
+              IconButton(
+                onPressed: onSpeak,
+                tooltip: '입력한 글자 읽어 주기',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.volume_up_rounded,
+                  color: AppTheme.teal,
+                  size: 22,
+                ),
+              ),
+            ],
+          ),
+          input,
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 34,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: sampleChips,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Padding(
+                padding: EdgeInsets.only(top: 7),
+                child: Text(
+                  '칸 구성',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.softNavy,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: layoutChips,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              const Text(
+                '칸 크기',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                  color: AppTheme.softNavy,
+                ),
+              ),
+              const SizedBox(width: 8),
+              for (var i = 0; i < sizeLabels.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 4),
+                _OptionChip(
+                  label: sizeLabels[i],
+                  selected: i == sizeIndex,
+                  onTap: () => onSizeChanged(i),
+                ),
+              ],
+              const Spacer(),
+              for (var i = 0; i < penColors.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 5),
+                _PenDot(
+                  color: penColors[i],
+                  selected: i == penIndex,
+                  onTap: () => onPenChanged(i),
+                  size: 21,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.straighten_rounded,
+                size: 17,
+                color: AppTheme.coralDeep,
+              ),
+              const SizedBox(width: 4),
+              const Text(
+                '획순 점선·번호',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF7A4A12),
+                ),
+              ),
+              Transform.scale(
+                scale: 0.78,
+                child: Switch(
+                  value: showStrokeGuide,
+                  onChanged: onGuideToggle,
+                  activeThumbColor: AppTheme.coralDeep,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: onClearAll,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppTheme.coralDeep,
+                ),
+                icon: const Icon(Icons.cleaning_services_rounded, size: 17),
+                label: const Text(
+                  '모두 지우기',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 연습장 본문 — 글자마다 따라쓰기 칸과 빈칸을 늘어놓는다.
+class _PracticeSheet extends StatelessWidget {
+  const _PracticeSheet({
+    required this.chars,
+    required this.guideCount,
+    required this.blankCount,
+    required this.sizeScale,
+    required this.penColor,
+    required this.showStrokeGuide,
+    required this.clearToken,
+    required this.blockClears,
+    required this.speaker,
+    required this.onSpeakChar,
+    required this.onClearBlock,
+  });
+
+  final List<PracticeChar> chars;
+  final int guideCount;
+  final int blankCount;
+  final double sizeScale;
+  final Color penColor;
+  final bool showStrokeGuide;
+  final int clearToken;
+  final Map<int, int> blockClears;
+  final LetterSpeaker speaker;
+  final ValueChanged<PracticeChar> onSpeakChar;
+  final ValueChanged<int> onClearBlock;
+
+  @override
+  Widget build(BuildContext context) {
+    if (chars.isEmpty) {
+      return _EmptySheet(hint: '위 칸에 글자를 적으면 연습 칸이 만들어져요');
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final perBlock = guideCount + blankCount;
+        const gap = 8.0;
+        const padding = 32.0;
+        const wrapSpacing = 22.0;
+        final twoBlocks = width >= 780;
+        final perRow = twoBlocks ? 2 : 1;
+        final fixedPerRow = perRow * ((perBlock - 1) * gap + 14);
+        final usable = width - padding - (perRow - 1) * wrapSpacing - 6;
+        final perRowCell = (usable - fixedPerRow) / (perRow * perBlock);
+        // 크게 골라도 한 줄 밖으로 나가지 않게 한 번 더 막아 준다.
+        final singleCell =
+            (width - padding - ((perBlock - 1) * gap + 14)) / perBlock;
+        final cellSize = math.max(
+          48.0,
+          math.min(perRowCell * sizeScale, singleCell),
+        ).clamp(48.0, 190.0);
+        final blockWidth = perBlock * cellSize + (perBlock - 1) * gap + 14;
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 26),
+          children: <Widget>[
+            Wrap(
+              spacing: 22,
+              runSpacing: 16,
+              children: <Widget>[
+                for (var i = 0; i < chars.length; i++)
+                  _CharacterBlock(
+                    char: chars[i],
+                    cellSize: cellSize,
+                    blockWidth: blockWidth,
+                    guideCount: guideCount,
+                    blankCount: blankCount,
+                    penColor: penColor,
+                    showStrokeGuide: showStrokeGuide,
+                    clearToken: clearToken + (blockClears[i] ?? 0),
+                    onSpeak: () => onSpeakChar(chars[i]),
+                    onClearBlock: () => onClearBlock(i),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 글자 하나의 칸 묶음 (머리말 + 따라쓰기 칸 + 빈칸).
+class _CharacterBlock extends StatelessWidget {
+  const _CharacterBlock({
+    required this.char,
+    required this.cellSize,
+    required this.blockWidth,
+    required this.guideCount,
+    required this.blankCount,
+    required this.penColor,
+    required this.showStrokeGuide,
+    required this.clearToken,
+    required this.onSpeak,
+    required this.onClearBlock,
+  });
+
+  final PracticeChar char;
+  final double cellSize;
+  final double blockWidth;
+  final int guideCount;
+  final int blankCount;
+  final Color penColor;
+  final bool showStrokeGuide;
+  final int clearToken;
+  final VoidCallback onSpeak;
+  final VoidCallback onClearBlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final cells = <Widget>[];
+    for (var i = 0; i < guideCount; i++) {
+      if (i > 0) cells.add(const SizedBox(width: 8));
+      cells.add(
+        PracticeCell(
+          key: ValueKey<String>('practice-${char.symbol}-guide-$i'),
+          char: char,
+          isGuide: true,
+          penColor: penColor,
+          showStrokeGuide: showStrokeGuide,
+          clearToken: clearToken,
+          size: cellSize,
+          index: i,
+        ),
+      );
+    }
+    cells.add(const SizedBox(width: 14));
+    for (var i = 0; i < blankCount; i++) {
+      if (i > 0) cells.add(const SizedBox(width: 8));
+      cells.add(
+        PracticeCell(
+          key: ValueKey<String>('practice-${char.symbol}-blank-$i'),
+          char: char,
+          isGuide: false,
+          penColor: penColor,
+          showStrokeGuide: false,
+          clearToken: clearToken,
+          size: cellSize,
+          index: i,
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: blockWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              InkWell(
+                onTap: onSpeak,
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Icon(
+                    Icons.volume_up_rounded,
+                    size: 16,
+                    color: AppTheme.teal,
+                    semanticLabel: '${char.symbol} 소리 듣기',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Text(
+                  char.strokeCount > 0
+                      ? '${char.tip} · ${char.strokeCount}획'
+                      : char.tip,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.softNavy,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: onClearBlock,
+                borderRadius: BorderRadius.circular(10),
+                child: const Padding(
+                  padding: EdgeInsets.all(3),
+                  child: Icon(
+                    Icons.refresh_rounded,
+                    size: 16,
+                    color: AppTheme.softNavy,
+                    semanticLabel: '이 글자 칸 지우기',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(mainAxisSize: MainAxisSize.min, children: cells),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptySheet extends StatelessWidget {
+  const _EmptySheet({required this.hint});
+
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.all(18),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Icon(
+              Icons.edit_note_rounded,
+              size: 46,
+              color: AppTheme.coral,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hint,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.softNavy,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ControlLabel extends StatelessWidget {
+  const _ControlLabel({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Icon(icon, size: 16, color: AppTheme.softNavy),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w900,
+            color: AppTheme.softNavy,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SampleChip extends StatelessWidget {
+  const _SampleChip({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFF4F8FF),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.navy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OptionChip extends StatelessWidget {
+  const _OptionChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.center = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppTheme.coral : Colors.white.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          alignment: center ? Alignment.center : null,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? AppTheme.coral : const Color(0xFFE3E9F2),
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: selected ? Colors.white : AppTheme.softNavy,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PenDot extends StatelessWidget {
+  const _PenDot({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    this.size = 28,
+  });
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '크레파스 색',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected ? AppTheme.navy : Colors.white,
+              width: selected ? 2.4 : 1.6,
+            ),
+          ),
+          child: selected
+              ? Icon(Icons.check_rounded, size: size * 0.6, color: Colors.white)
+              : null,
+        ),
+      ),
+    );
+  }
+}

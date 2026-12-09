@@ -124,7 +124,7 @@ class _SoundQuizViewState
   }
 
   Widget _buildPictureGrid(SoundQuizItem item) {
-    final options = item.options;
+    final options = shuffleChoices(item.options);
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontalGap = 10.0;
@@ -163,7 +163,7 @@ class _SoundQuizViewState
   }
 
   Widget _buildLetterGrid(SoundQuizItem item) {
-    final options = item.options;
+    final options = shuffleChoices(item.options);
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 10.0;

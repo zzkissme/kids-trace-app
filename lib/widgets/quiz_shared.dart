@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../data/quiz_data.dart';
@@ -37,6 +39,19 @@ abstract class QuizState<T, W extends QuizViewBase<T>> extends State<W> {
   int index = 0;
   String? selectedId;
 
+  /// 이번에 문제를 낼 순서. 화면에 들어올 때마다 새로 섞으므로
+  /// 새로고침해도 매번 다른 순서로 만난다.
+  late final List<int> order = _makeOrder();
+
+  /// 보기 카드 순서를 섞는 데 쓰는 세션 씨앗 (같은 판에서는 순서가 그대로)
+  late final int shuffleSeed = math.Random().nextInt(1 << 30);
+
+  List<int> _makeOrder() {
+    final list = List<int>.generate(items.length, (position) => position);
+    list.shuffle(math.Random());
+    return list;
+  }
+
   /// 한 번 맞히면 그 문제는 잠근다. 틀렸을 때는 다시 고를 수 있다.
   bool answeredCorrectly = false;
 
@@ -47,7 +62,11 @@ abstract class QuizState<T, W extends QuizViewBase<T>> extends State<W> {
   /// 문제 하나의 고유 id (진도 저장에 쓴다)
   String itemId(T item);
 
-  T get current => items[index];
+  T get current => items[order[index]];
+
+  /// 보기 순서를 이번 판 기준으로 한 번 섞어 준다 (정답은 그대로 따라간다).
+  List<R> shuffleChoices<R>(List<R> choices) =>
+      QuizData.shuffledList(choices, shuffleSeed);
 
   String progressIdOf(T item) =>
       QuizData.progressId(widget.modeId, itemId(item));

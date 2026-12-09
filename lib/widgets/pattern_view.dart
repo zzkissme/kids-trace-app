@@ -32,6 +32,7 @@ class _PatternViewState
   @override
   Widget build(BuildContext context) {
     final activity = current;
+    final choices = shuffleChoices(activity.choices);
     return Column(
       children: <Widget>[
         QuestionBanner(
@@ -87,20 +88,20 @@ class _PatternViewState
         Expanded(
           child: Row(
             children: <Widget>[
-              for (var i = 0; i < activity.choices.length; i++) ...<Widget>[
+              for (var i = 0; i < choices.length; i++) ...<Widget>[
                 if (i > 0) const SizedBox(width: 10),
                 Expanded(
                   child: ChoiceTile(
-                    label: activity.choices[i].label,
-                    picture: activity.choices[i],
+                    label: choices[i].label,
+                    picture: choices[i],
                     labelSize: 14,
                     state: stateOf(
-                      activity.choices[i].name,
-                      isAnswer: activity.choices[i] == activity.answer,
+                      choices[i].name,
+                      isAnswer: choices[i] == activity.answer,
                     ),
                     onTap: () => choose(
-                      activity.choices[i].name,
-                      correct: activity.choices[i] == activity.answer,
+                      choices[i].name,
+                      correct: choices[i] == activity.answer,
                       symbol: activity.answer.label,
                       name: '규칙을 찾았어요',
                       detail: '규칙대로 ${activity.answer.label}이(가) 와요!',
@@ -198,6 +199,7 @@ class _ArithmeticViewState
   @override
   Widget build(BuildContext context) {
     final activity = current;
+    final choices = shuffleChoices(activity.choices);
     return Column(
       children: <Widget>[
         QuestionBanner(
@@ -243,19 +245,19 @@ class _ArithmeticViewState
           height: 92,
           child: Row(
             children: <Widget>[
-              for (var i = 0; i < activity.choices.length; i++) ...<Widget>[
+              for (var i = 0; i < choices.length; i++) ...<Widget>[
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(
                   child: ChoiceTile(
-                    label: '${activity.choices[i]}',
+                    label: '${choices[i]}',
                     labelSize: 30,
                     state: stateOf(
-                      '${activity.choices[i]}',
-                      isAnswer: activity.choices[i] == activity.answer,
+                      '${choices[i]}',
+                      isAnswer: choices[i] == activity.answer,
                     ),
                     onTap: () => choose(
-                      '${activity.choices[i]}',
-                      correct: activity.choices[i] == activity.answer,
+                      '${choices[i]}',
+                      correct: choices[i] == activity.answer,
                       symbol: '${activity.answer}',
                       name: '${activity.answer}개',
                       detail: _detail(activity),

@@ -30,6 +30,7 @@ class _CountingViewState
   @override
   Widget build(BuildContext context) {
     final activity = current;
+    final choices = shuffleChoices(activity.choices);
     return Column(
       children: <Widget>[
         QuestionBanner(
@@ -59,19 +60,19 @@ class _CountingViewState
           height: 92,
           child: Row(
             children: <Widget>[
-              for (var i = 0; i < activity.choices.length; i++) ...<Widget>[
+              for (var i = 0; i < choices.length; i++) ...<Widget>[
                 if (i > 0) const SizedBox(width: 8),
                 Expanded(
                   child: ChoiceTile(
-                    label: '${activity.choices[i]}',
+                    label: '${choices[i]}',
                     state: stateOf(
-                      '${activity.choices[i]}',
-                      isAnswer: activity.choices[i] == activity.count,
+                      '${choices[i]}',
+                      isAnswer: choices[i] == activity.count,
                     ),
                     labelSize: 30,
                     onTap: () => choose(
-                      '${activity.choices[i]}',
-                      correct: activity.choices[i] == activity.count,
+                      '${choices[i]}',
+                      correct: choices[i] == activity.count,
                       symbol: '${activity.count}',
                       name: '${activity.count}개',
                       detail: '${activity.count}개를 정확히 세었어요!',

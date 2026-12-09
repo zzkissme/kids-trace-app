@@ -15,6 +15,7 @@ class GuideTraceBoard extends StatefulWidget {
     required this.text,
     this.clearToken = 0,
     this.onInkChanged,
+    this.guideScale = 1,
   });
 
   /// 안내로 깔아 둘 글자 (사과, Apple …)
@@ -22,6 +23,9 @@ class GuideTraceBoard extends StatefulWidget {
 
   /// 이 값이 바뀌면 그은 선을 모두 지운다.
   final int clearToken;
+
+  /// 안내 글자 크기 배율 (1 이 기본, 1.25 면 더 크게)
+  final double guideScale;
 
   /// 선을 그었는지 알려 준다 (완료 버튼을 켜고 끄는 데 쓴다).
   final ValueChanged<bool>? onInkChanged;
@@ -110,6 +114,7 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
               size: size,
               painter: GuideTracePainter(
                 text: widget.text,
+                guideScale: widget.guideScale,
                 strokes: <List<Offset>>[
                   ..._strokes,
                   ?_current,
@@ -129,11 +134,15 @@ class GuideTracePainter extends CustomPainter {
   GuideTracePainter({
     required this.text,
     required this.strokes,
+    this.guideScale = 1,
     this.fontFamily,
   });
 
   final String text;
   final List<List<Offset>> strokes;
+
+  /// 안내 글자 크기 배율
+  final double guideScale;
   final String? fontFamily;
 
   @override
@@ -196,12 +205,18 @@ class GuideTracePainter extends CustomPainter {
     )..layout();
     if (painter.width == 0 || painter.height == 0) return;
 
-    final maxWidth = rect.width * 0.86;
-    final maxHeight = rect.height * 0.56;
-    final scale = math.min(
+    final maxWidth = rect.width * 0.92 * guideScale;
+    final maxHeight = rect.height * 0.66 * guideScale;
+    final wanted = math.min(
       maxWidth / painter.width,
       maxHeight / painter.height,
     );
+    // 배율을 올려도 판 밖으로 나가지 않게 한 번 더 막아 준다.
+    final fit = math.min(
+      rect.width * 0.96 / painter.width,
+      rect.height * 0.92 / painter.height,
+    );
+    final scale = math.min(wanted, fit);
     final origin = Offset(
       rect.center.dx - painter.width * scale / 2,
       rect.center.dy - painter.height * scale / 2,
@@ -269,5 +284,6 @@ class GuideTracePainter extends CustomPainter {
   bool shouldRepaint(covariant GuideTracePainter oldDelegate) =>
       oldDelegate.text != text ||
       oldDelegate.strokes != strokes ||
+      oldDelegate.guideScale != guideScale ||
       oldDelegate.fontFamily != fontFamily;
 }

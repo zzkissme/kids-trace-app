@@ -22,6 +22,7 @@ import '../widgets/glyph_practice_view.dart';
 import '../widgets/korean_word_view.dart';
 import '../widgets/pattern_view.dart';
 import '../widgets/pictures.dart';
+import '../widgets/practice_pad.dart';
 import '../widgets/sound_quiz_view.dart';
 
 /// 따라쓰기 놀이터 화면.
@@ -559,6 +560,15 @@ class _TracingScreenState extends State<TracingScreen> {
     });
   }
 
+  /// 연습장으로 이동한다. 적은 글자로 획 가이드 칸과 빈칸을 만드는 화면이다.
+  void _openPracticePad() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => PracticePadScreen(speaker: _speaker),
+      ),
+    );
+  }
+
   void _showAbout() {
     showDialog<void>(
       context: context,
@@ -576,6 +586,12 @@ class _TracingScreenState extends State<TracingScreen> {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 10),
+              Text(
+                '• 연습장: 위쪽 [연습장] 버튼에서 아이 이름·배운 낱말을 직접 적으면 '
+                '글자마다 획 가이드 칸과 빈칸이 만들어집니다. 칸 구성(따라 1·빈칸 2 등)·'
+                '칸 크기·크레파스 색을 고를 수 있어요.',
+              ),
+              SizedBox(height: 8),
               Text(
                 '• 국어: 자음 14자 · 모음 10자 · 가나다 14자 · 자모 조립(자음+모음) · '
                 '낱말 8개 · 소리 퀴즈 10문제',
@@ -655,6 +671,7 @@ class _TracingScreenState extends State<TracingScreen> {
                           manager: _manager,
                           subject: _subject,
                           onSubjectChanged: _switchSubject,
+                          onPracticeTap: _openPracticePad,
                           onChildTap: _showChildSheet,
                           onInfoTap: _showAbout,
                         ),
@@ -1285,6 +1302,7 @@ class _TopBar extends StatelessWidget {
     required this.manager,
     required this.subject,
     required this.onSubjectChanged,
+    required this.onPracticeTap,
     required this.onChildTap,
     required this.onInfoTap,
   });
@@ -1292,6 +1310,7 @@ class _TopBar extends StatelessWidget {
   final ProgressManager manager;
   final Subject subject;
   final ValueChanged<Subject> onSubjectChanged;
+  final VoidCallback onPracticeTap;
   final VoidCallback onChildTap;
   final VoidCallback onInfoTap;
 
@@ -1299,8 +1318,8 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 폰 폭에서는 과목 탭을 아랫줄로 내려 겹치지 않게 한다.
-        final stacked = constraints.maxWidth < 620;
+        // 좁은 화면에서는 과목 탭을 아랫줄로 내려 겹치지 않게 한다.
+        final stacked = constraints.maxWidth < 900;
         final tight = constraints.maxWidth < 460;
 
         final branding = <Widget>[
@@ -1442,10 +1461,21 @@ class _TopBar extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                SubjectSwitcher(
-                  selected: subject,
-                  onChanged: onSubjectChanged,
-                  compact: true,
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: SubjectSwitcher(
+                        selected: subject,
+                        onChanged: onSubjectChanged,
+                        compact: true,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _PracticeButton(
+                      onTap: onPracticeTap,
+                      compact: constraints.maxWidth < 620,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1471,11 +1501,65 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
+              _PracticeButton(onTap: onPracticeTap),
+              const SizedBox(width: 8),
               ...trailing,
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// 위쪽 막대의 연습장 버튼 — 한 번에 연습장으로 들어간다.
+class _PracticeButton extends StatelessWidget {
+  const _PracticeButton({required this.onTap, this.compact = false});
+
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '연습장 열기',
+      child: Material(
+        key: const ValueKey<String>('practice-pad-button'),
+        color: AppTheme.coral,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 14,
+              vertical: compact ? 9 : 10,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  Icons.edit_note_rounded,
+                  color: Colors.white,
+                  size: compact ? 20 : 22,
+                ),
+                if (!compact) ...<Widget>[
+                  const SizedBox(width: 5),
+                  const Text(
+                    '연습장',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -35,6 +35,11 @@ class _WordPracticeViewState extends State<WordPracticeView> {
   int _clearToken = 0;
   bool _hasInk = false;
 
+  /// 안내 글자 크기 (0 작게 · 1 보통 · 2 크게)
+  int _guideSizeIndex = 1;
+
+  static const List<double> _guideScales = <double>[0.82, 1.0, 1.24];
+
   @override
   void didUpdateWidget(covariant WordPracticeView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -140,6 +145,12 @@ class _WordPracticeViewState extends State<WordPracticeView> {
                               ? AppTheme.sun
                               : const Color(0xFFDDE3EC),
                         ),
+                      const Spacer(),
+                      GuideSizeControl(
+                        index: _guideSizeIndex,
+                        onChanged: (index) =>
+                            setState(() => _guideSizeIndex = index),
+                      ),
                     ],
                   ),
                 ],
@@ -158,6 +169,7 @@ class _WordPracticeViewState extends State<WordPracticeView> {
               key: ValueKey<String>('guide-${word.id}'),
               text: _guideText,
               clearToken: _clearToken,
+              guideScale: _guideScales[_guideSizeIndex],
               onInkChanged: (hasInk) {
                 if (hasInk != _hasInk) setState(() => _hasInk = hasInk);
               },
@@ -222,9 +234,65 @@ class _WordPracticeViewState extends State<WordPracticeView> {
   }
 }
 
+/// 안내 글자(바탕글자) 크기를 고르는 작은 버튼 묶음.
+class GuideSizeControl extends StatelessWidget {
+  const GuideSizeControl({
+    super.key,
+    required this.index,
+    required this.onChanged,
+  });
+
+  /// 0 작게 · 1 보통 · 2 크게
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  static const List<String> labels = <String>['작게', '보통', '크게'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '바탕글자 크기',
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE3E9F2)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < labels.length; i++)
+              GestureDetector(
+                onTap: () => onChanged(i),
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: i == index ? AppTheme.coral : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1,
+                      fontWeight: FontWeight.w800,
+                      color: i == index ? Colors.white : AppTheme.softNavy,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 낱말 목록 카드 (왼쪽 패널) — 그림 + 낱말 + 별
-class WordListTile extends StatelessWidget {
-  const WordListTile({
+class WordListTile extends StatelessWidget {  const WordListTile({
     super.key,
     required this.word,
     required this.selected,

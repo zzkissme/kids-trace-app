@@ -501,8 +501,12 @@ class QuizData {
       '${modeId}_$activityId';
 
   /// 개수를 세는 문제의 보기를 한 번 더 섞어 준다 (정해진 순서).
-  static List<int> shuffledChoices(List<int> choices, int seed) {
-    final list = List<int>.of(choices);
+  static List<int> shuffledChoices(List<int> choices, int seed) =>
+      shuffledList(choices, seed);
+
+  /// 목록을 씨앗으로 정해진 대로 섞는다 (같은 씨앗이면 같은 순서).
+  static List<T> shuffledList<T>(List<T> source, int seed) {
+    final list = List<T>.of(source);
     final random = math.Random(seed);
     for (var i = list.length - 1; i > 0; i--) {
       final j = random.nextInt(i + 1);

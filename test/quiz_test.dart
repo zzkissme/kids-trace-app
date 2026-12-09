@@ -7,7 +7,10 @@ import 'package:kids_trace_app/services/progress_manager.dart';
 import 'package:kids_trace_app/services/progress_store_base.dart';
 import 'package:kids_trace_app/services/speech/letter_speaker.dart';
 import 'package:kids_trace_app/theme/app_theme.dart';
+import 'package:kids_trace_app/widgets/counting_view.dart';
+import 'package:kids_trace_app/widgets/pattern_view.dart';
 import 'package:kids_trace_app/widgets/quiz_shared.dart';
+import 'package:kids_trace_app/widgets/sound_quiz_view.dart';
 
 class RecordingSpeechEngine implements SpeechEngine {
   final List<({String text, String language, double rate})> spoken =
@@ -20,6 +23,12 @@ class RecordingSpeechEngine implements SpeechEngine {
 
   @override
   void stop() {}
+}
+
+/// 지금 화면에 떠 있는 문제를 읽는다 (문제 순서가 매번 섞이므로 화면에서 확인).
+T _currentOf<T>(WidgetTester tester, Type viewType) {
+  final dynamic state = tester.state(find.byType(viewType));
+  return state.current as T;
 }
 
 void main() {
@@ -110,7 +119,7 @@ void main() {
       final manager = await pumpApp(tester, Subject.math, 'm_counting');
       expect(find.text('그림이 몇 개일까요?'), findsOneWidget);
 
-      final activity = QuizData.counting.first;
+      final activity = _currentOf<CountingActivity>(tester, CountingView);
       await tester.tap(
         find.descendant(
           of: find.byType(ChoiceTile),
@@ -136,7 +145,7 @@ void main() {
 
     testWidgets('틀리면 별이 없고 다시 고를 수 있다', (tester) async {
       final manager = await pumpApp(tester, Subject.math, 'm_counting');
-      final activity = QuizData.counting.first;
+      final activity = _currentOf<CountingActivity>(tester, CountingView);
       final wrong = activity.choices.firstWhere(
         (choice) => choice != activity.count,
       );
@@ -173,7 +182,7 @@ void main() {
   group('많고 적음 화면', () {
     testWidgets('그림이 많은 쪽을 고르면 정답이 된다', (tester) async {
       final manager = await pumpApp(tester, Subject.math, 'm_compare');
-      final activity = QuizData.compare.first;
+      final activity = _currentOf<CompareActivity>(tester, CompareView);
       expect(find.text('어느 쪽이 더 많을까요?'), findsOneWidget);
 
       // 두 비교 패널은 각각 왼쪽 아래 손가락 아이콘을 갖는다.
@@ -193,7 +202,7 @@ void main() {
 
     testWidgets('그림이 적은 쪽을 고르면 별을 받지 못한다', (tester) async {
       final manager = await pumpApp(tester, Subject.math, 'm_compare');
-      final activity = QuizData.compare.first;
+      final activity = _currentOf<CompareActivity>(tester, CompareView);
       final panels = find.byIcon(Icons.touch_app_rounded);
 
       await tester.tap(panels.at(activity.leftIsMore ? 1 : 0));
@@ -211,7 +220,7 @@ void main() {
   group('규칙 찾기 화면', () {
     testWidgets('규칙에 맞는 모양을 고르면 별을 받는다', (tester) async {
       final manager = await pumpApp(tester, Subject.math, 'm_pattern');
-      final activity = QuizData.patterns.first;
+      final activity = _currentOf<PatternActivity>(tester, PatternView);
       expect(find.text('다음에는 어떤 모양이 올까요?'), findsOneWidget);
 
       await tester.tap(
@@ -234,9 +243,18 @@ void main() {
   group('가르기·모으기 화면', () {
     testWidgets('2 + 3 의 답을 고르면 별을 받는다', (tester) async {
       final manager = await pumpApp(tester, Subject.math, 'm_arithmetic');
-      final activity = QuizData.arithmetic.first;
-      expect(find.text('모두 몇 개일까요?'), findsOneWidget);
-      expect(find.text('2 + 3 = ?'), findsOneWidget);
+      final activity = _currentOf<ArithmeticActivity>(tester, ArithmeticView);
+      expect(
+        find.byType(ChoiceTile),
+        findsNWidgets(activity.choices.length),
+      );
+      expect(
+        find.text(
+          '${activity.a} ${activity.addition ? '+' : '\u2212'} '
+          '${activity.b} = ?',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(
         find.descendant(
@@ -264,7 +282,7 @@ void main() {
         'k_sound_quiz',
         speaker: LetterSpeaker(engine: engine),
       );
-      final item = QuizData.soundQuiz.first;
+      final item = _currentOf<SoundQuizItem>(tester, SoundQuizView);
 
       // 화면에 들어오면 첫 문제를 읽어 준다.
       expect(
@@ -272,10 +290,13 @@ void main() {
         contains(item.spokenText),
       );
 
+      final answer = item.options.firstWhere(
+        (option) => option.id == item.answerId,
+      );
       await tester.tap(
         find.descendant(
           of: find.byType(ChoiceTile),
-          matching: find.text('ㄱ'),
+          matching: find.text(answer.label),
         ),
       );
       await tester.pump();
@@ -290,9 +311,11 @@ void main() {
       await tester.tap(find.text('다음 문제'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
+      final nextItem = _currentOf<SoundQuizItem>(tester, SoundQuizView);
+      expect(nextItem.id, isNot(item.id));
       expect(
         engine.spoken.map((entry) => entry.text),
-        contains(QuizData.soundQuiz[1].spokenText),
+        contains(nextItem.spokenText),
       );
     });
   });
