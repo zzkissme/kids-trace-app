@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/alphabet_data.dart';
 import '../data/glyph_data.dart';
 import '../data/quiz_data.dart';
+import '../data/quiz_variants.dart';
 import '../data/shape_data.dart';
 import '../data/syllable_composer.dart';
 import '../data/word_data.dart';
@@ -196,7 +197,13 @@ class _TracingScreenState extends State<TracingScreen> {
   }
 
   void _switchMode(LearningMode mode) {
-    if (mode.id == _mode.id) return;
+    if (mode.id == _mode.id) {
+      // 같은 놀이를 한 번 더 누르면 퀴즈는 새 판으로 다시 시작한다.
+      if (_isQuiz(mode.kind)) {
+        setState(() => _restartToken++);
+      }
+      return;
+    }
     setState(() {
       _mode = mode;
       _strokeIndex = 0;
@@ -207,6 +214,13 @@ class _TracingScreenState extends State<TracingScreen> {
     });
     _speakCurrentIfGlyphMode();
   }
+
+  static bool _isQuiz(ModeKind kind) =>
+      kind == ModeKind.soundQuiz ||
+      kind == ModeKind.counting ||
+      kind == ModeKind.comparing ||
+      kind == ModeKind.pattern ||
+      kind == ModeKind.arithmetic;
 
   void _speakCurrentIfGlyphMode() {
     if (_mode.kind == ModeKind.glyph) {
@@ -807,6 +821,7 @@ class _TracingScreenState extends State<TracingScreen> {
           manager: _manager,
           speaker: _speaker,
           modeId: _mode.id,
+          restartToken: _restartToken,
           onCelebrate: _showCelebration,
         );
       case ModeKind.counting:
@@ -815,6 +830,7 @@ class _TracingScreenState extends State<TracingScreen> {
           manager: _manager,
           speaker: _speaker,
           modeId: _mode.id,
+          restartToken: _restartToken,
           onCelebrate: _showCelebration,
         );
       case ModeKind.comparing:
@@ -823,6 +839,7 @@ class _TracingScreenState extends State<TracingScreen> {
           manager: _manager,
           speaker: _speaker,
           modeId: _mode.id,
+          restartToken: _restartToken,
           onCelebrate: _showCelebration,
         );
       case ModeKind.pattern:
@@ -831,6 +848,7 @@ class _TracingScreenState extends State<TracingScreen> {
           manager: _manager,
           speaker: _speaker,
           modeId: _mode.id,
+          restartToken: _restartToken,
           onCelebrate: _showCelebration,
         );
       case ModeKind.arithmetic:
@@ -839,6 +857,7 @@ class _TracingScreenState extends State<TracingScreen> {
           manager: _manager,
           speaker: _speaker,
           modeId: _mode.id,
+          restartToken: _restartToken,
           onCelebrate: _showCelebration,
         );
     }
@@ -956,36 +975,36 @@ class _TracingScreenState extends State<TracingScreen> {
         );
       case ModeKind.soundQuiz:
         return _quizPanel(
-          ids: QuizData.soundQuiz.map((item) => item.id).toList(),
-          total: QuizData.soundQuiz.length,
+          ids: QuizVariants.soundPool.map((item) => item.id).toList(),
+          total: QuizVariants.soundPool.length,
           note: '귀로 듣고 고르는 퀴즈예요. 스피커를 몇 번이든 다시 누를 수 있어요.',
           icon: Icons.hearing_rounded,
         );
       case ModeKind.counting:
         return _quizPanel(
-          ids: QuizData.counting.map((item) => item.id).toList(),
-          total: QuizData.counting.length,
+          ids: QuizVariants.countingPool.map((item) => item.id).toList(),
+          total: QuizVariants.countingPool.length,
           note: '그림을 하나씩 짚으며 세어 보게 해 주세요.',
           icon: Icons.filter_9_plus_rounded,
         );
       case ModeKind.comparing:
         return _quizPanel(
-          ids: QuizData.compare.map((item) => item.id).toList(),
-          total: QuizData.compare.length,
+          ids: QuizVariants.comparePool.map((item) => item.id).toList(),
+          total: QuizVariants.comparePool.length,
           note: '두 묶음을 나란히 놓고 많은 쪽을 고르는 놀이예요.',
           icon: Icons.balance_rounded,
         );
       case ModeKind.pattern:
         return _quizPanel(
-          ids: QuizData.patterns.map((item) => item.id).toList(),
-          total: QuizData.patterns.length,
+          ids: QuizVariants.patternPool.map((item) => item.id).toList(),
+          total: QuizVariants.patternPool.length,
           note: '같은 모양이 몇 번씩 반복되는지 함께 세어 보세요.',
           icon: Icons.auto_awesome_rounded,
         );
       case ModeKind.arithmetic:
         return _quizPanel(
-          ids: QuizData.arithmetic.map((item) => item.id).toList(),
-          total: QuizData.arithmetic.length,
+          ids: QuizVariants.arithmeticPool.map((item) => item.id).toList(),
+          total: QuizVariants.arithmeticPool.length,
           note: '그림을 가리키며 "모두 몇 개?" 하고 물어봐 주세요.',
           icon: Icons.calculate_rounded,
         );
@@ -1985,11 +2004,16 @@ class _QuizInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = switch (mode.kind) {
-      ModeKind.soundQuiz => QuizData.soundQuiz.map((item) => item.id).toList(),
-      ModeKind.counting => QuizData.counting.map((item) => item.id).toList(),
-      ModeKind.comparing => QuizData.compare.map((item) => item.id).toList(),
-      ModeKind.pattern => QuizData.patterns.map((item) => item.id).toList(),
-      ModeKind.arithmetic => QuizData.arithmetic.map((item) => item.id).toList(),
+      ModeKind.soundQuiz =>
+        QuizVariants.soundPool.map((item) => item.id).toList(),
+      ModeKind.counting =>
+        QuizVariants.countingPool.map((item) => item.id).toList(),
+      ModeKind.comparing =>
+        QuizVariants.comparePool.map((item) => item.id).toList(),
+      ModeKind.pattern =>
+        QuizVariants.patternPool.map((item) => item.id).toList(),
+      ModeKind.arithmetic =>
+        QuizVariants.arithmeticPool.map((item) => item.id).toList(),
       _ => const <String>[],
     };
     final solved = ids

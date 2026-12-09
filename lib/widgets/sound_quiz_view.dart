@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/quiz_data.dart';
+import '../data/quiz_variants.dart';
 import '../theme/app_theme.dart';
 import 'quiz_shared.dart';
 
@@ -12,6 +13,7 @@ class SoundQuizView extends QuizViewBase<SoundQuizItem> {
     required super.speaker,
     required super.modeId,
     required super.onCelebrate,
+    super.restartToken,
   });
 
   @override
@@ -21,7 +23,13 @@ class SoundQuizView extends QuizViewBase<SoundQuizItem> {
 class _SoundQuizViewState
     extends QuizState<SoundQuizItem, SoundQuizView> {
   @override
-  List<SoundQuizItem> get items => QuizData.soundQuiz;
+  late List<SoundQuizItem> items =
+      QuizVariants.deck(QuizVariants.soundPool, size: 10);
+
+  @override
+  void refreshItems() {
+    items = QuizVariants.deck(QuizVariants.soundPool, size: 10);
+  }
 
   @override
   String itemId(SoundQuizItem item) => item.id;

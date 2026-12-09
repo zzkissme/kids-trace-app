@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/quiz_data.dart';
+import '../data/quiz_variants.dart';
 import '../theme/app_theme.dart';
 import 'pictures.dart';
 import 'quiz_shared.dart';
@@ -13,6 +14,7 @@ class CountingView extends QuizViewBase<CountingActivity> {
     required super.speaker,
     required super.modeId,
     required super.onCelebrate,
+    super.restartToken,
   });
 
   @override
@@ -22,7 +24,13 @@ class CountingView extends QuizViewBase<CountingActivity> {
 class _CountingViewState
     extends QuizState<CountingActivity, CountingView> {
   @override
-  List<CountingActivity> get items => QuizData.counting;
+  late List<CountingActivity> items =
+      QuizVariants.deck(QuizVariants.countingPool, size: 8);
+
+  @override
+  void refreshItems() {
+    items = QuizVariants.deck(QuizVariants.countingPool, size: 8);
+  }
 
   @override
   String itemId(CountingActivity item) => item.id;
@@ -104,6 +112,7 @@ class CompareView extends QuizViewBase<CompareActivity> {
     required super.speaker,
     required super.modeId,
     required super.onCelebrate,
+    super.restartToken,
   });
 
   @override
@@ -113,7 +122,13 @@ class CompareView extends QuizViewBase<CompareActivity> {
 class _CompareViewState
     extends QuizState<CompareActivity, CompareView> {
   @override
-  List<CompareActivity> get items => QuizData.compare;
+  late List<CompareActivity> items =
+      QuizVariants.deck(QuizVariants.comparePool, size: 6);
+
+  @override
+  void refreshItems() {
+    items = QuizVariants.deck(QuizVariants.comparePool, size: 6);
+  }
 
   @override
   String itemId(CompareActivity item) => item.id;

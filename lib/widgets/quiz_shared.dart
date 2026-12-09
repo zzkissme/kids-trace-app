@@ -21,6 +21,7 @@ abstract class QuizViewBase<T> extends StatefulWidget {
     required this.speaker,
     required this.modeId,
     required this.onCelebrate,
+    this.restartToken = 0,
   });
 
   final ProgressManager manager;
@@ -30,6 +31,9 @@ abstract class QuizViewBase<T> extends StatefulWidget {
   final String modeId;
 
   final ValueChanged<CelebrationRequest> onCelebrate;
+
+  /// 이 값이 바뀌면 판을 새로 시작한다 (다시 눌렀을 때 문제를 새로 섞는다).
+  final int restartToken;
 }
 
 /// 문제 넘김·정답 처리·별 기록을 한곳에서 맡는 공통 상태.
@@ -39,17 +43,55 @@ abstract class QuizState<T, W extends QuizViewBase<T>> extends State<W> {
   int index = 0;
   String? selectedId;
 
-  /// 이번에 문제를 낼 순서. 화면에 들어올 때마다 새로 섞으므로
-  /// 새로고침해도 매번 다른 순서로 만난다.
-  late final List<int> order = _makeOrder();
+  /// 이번 판에 낼 문제 순서. 화면에 들어올 때, 한 바퀴 다 돌 때,
+  /// 다시 눌렀을 때마다 새로 섞는다.
+  late List<int> order = _makeOrder();
 
-  /// 보기 카드 순서를 섞는 데 쓰는 세션 씨앗 (같은 판에서는 순서가 그대로)
-  late final int shuffleSeed = math.Random().nextInt(1 << 30);
+  /// 보기 카드 순서를 섞는 데 쓰는 판 씨앗 (같은 판에서는 순서가 그대로)
+  late int _shuffleSeed = math.Random().nextInt(1 << 30);
+
+  /// 몇 번째 판인지 (판마다 문제와 보기가 새로 섞인다)
+  int get round => _round;
+  int _round = 0;
 
   List<int> _makeOrder() {
     final list = List<int>.generate(items.length, (position) => position);
     list.shuffle(math.Random());
     return list;
+  }
+
+  @override
+  void didUpdateWidget(covariant W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.restartToken != widget.restartToken) {
+      // 다시 눌렀을 때 — 이번에는 setState 없이 상태만 새로 잡는다(곧 다시 그려진다).
+      _resetRound();
+      onQuestionChanged();
+    }
+  }
+
+  void _resetRound() {
+    refreshItems();
+    order = _makeOrder();
+    _shuffleSeed = math.Random().nextInt(1 << 30);
+    _round += 1;
+    index = 0;
+    selectedId = null;
+    answeredCorrectly = false;
+  }
+
+  /// 새 판에 낼 문제를 다시 준비한다.
+  ///
+  /// 문제 풀이 화면은 여기서 문제를 풀에서 새로 뽑아, 판이 바뀌면
+  /// 순서뿐 아니라 문제 자체도 달라지게 한다.
+  @protected
+  void refreshItems() {}
+
+  /// 판을 새로 시작한다 — 다른 문제를 다른 순서로, 보기 순서도 새로 섞어서 낸다.
+  void startNewRound() {
+    if (!mounted) return;
+    setState(_resetRound);
+    onQuestionChanged();
   }
 
   /// 한 번 맞히면 그 문제는 잠근다. 틀렸을 때는 다시 고를 수 있다.
@@ -66,7 +108,7 @@ abstract class QuizState<T, W extends QuizViewBase<T>> extends State<W> {
 
   /// 보기 순서를 이번 판 기준으로 한 번 섞어 준다 (정답은 그대로 따라간다).
   List<R> shuffleChoices<R>(List<R> choices) =>
-      QuizData.shuffledList(choices, shuffleSeed);
+      QuizData.shuffledList(choices, _shuffleSeed);
 
   String progressIdOf(T item) =>
       QuizData.progressId(widget.modeId, itemId(item));
@@ -119,8 +161,14 @@ abstract class QuizState<T, W extends QuizViewBase<T>> extends State<W> {
 
   void nextQuestion() {
     if (!mounted) return;
+    // 마지막 문제 다음에는 같은 순서를 다시 보여 주지 않고
+    // 새 판을 섞어 낸다 (문제 순서와 보기 순서가 모두 바뀐다).
+    if (index + 1 >= items.length) {
+      startNewRound();
+      return;
+    }
     setState(() {
-      index = (index + 1) % items.length;
+      index += 1;
       selectedId = null;
       answeredCorrectly = false;
     });

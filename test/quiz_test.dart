@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kids_trace_app/data/quiz_data.dart';
+import 'package:kids_trace_app/models/celebration.dart';
+import 'package:kids_trace_app/data/quiz_variants.dart';
 import 'package:kids_trace_app/models/learning.dart';
 import 'package:kids_trace_app/screens/tracing_screen.dart';
 import 'package:kids_trace_app/services/progress_manager.dart';
@@ -111,6 +113,210 @@ void main() {
         );
         expect(item.options.length, inInclusiveRange(3, 4));
       }
+    });
+  });
+
+  group('퀴즈 문제 풀', () {
+    test('풀에는 손으로 고른 문제보다 더 많은 문제가 있다', () {
+      expect(
+        QuizVariants.countingPool.length,
+        greaterThan(QuizData.counting.length),
+      );
+      expect(
+        QuizVariants.comparePool.length,
+        greaterThan(QuizData.compare.length),
+      );
+      expect(
+        QuizVariants.patternPool.length,
+        greaterThan(QuizData.patterns.length),
+      );
+      expect(
+        QuizVariants.arithmeticPool.length,
+        greaterThan(QuizData.arithmetic.length),
+      );
+      expect(
+        QuizVariants.soundPool.length,
+        greaterThan(QuizData.soundQuiz.length),
+      );
+    });
+
+    test('풀 안에서 문제 id 는 서로 다르다', () {
+      void expectUniqueIds(Iterable<String> ids, String label) {
+        final list = ids.toList();
+        expect(list.toSet().length, list.length, reason: label);
+      }
+
+      expectUniqueIds(QuizVariants.countingPool.map((e) => e.id), '세기');
+      expectUniqueIds(
+        QuizVariants.comparePool.map((e) => '${e.id}'),
+        '비교',
+      );
+      expectUniqueIds(QuizVariants.patternPool.map((e) => e.id), '규칙');
+      expectUniqueIds(QuizVariants.arithmeticPool.map((e) => e.id), '더하기');
+      expectUniqueIds(QuizVariants.soundPool.map((e) => e.id), '소리');
+    });
+
+    test('만들어 낸 수 세기 문제도 정답이 보기에 있다', () {
+      for (final activity in QuizVariants.countingPool) {
+        expect(activity.count, inInclusiveRange(1, 10), reason: activity.id);
+        expect(activity.choices, hasLength(4), reason: activity.id);
+        expect(activity.choices.toSet().length, 4, reason: activity.id);
+        expect(activity.choices, contains(activity.count), reason: activity.id);
+      }
+    });
+
+    test('만들어 낸 비교 문제는 두 수가 다르고 차이가 작다', () {
+      for (final activity in QuizVariants.comparePool) {
+        expect(activity.left, isNot(activity.right), reason: activity.id);
+        expect(activity.leftIsMore, activity.left > activity.right);
+        if (activity.id.startsWith('cp_v_')) {
+          expect(
+            (activity.left - activity.right).abs(),
+            lessThanOrEqualTo(4),
+            reason: activity.id,
+          );
+        }
+      }
+    });
+
+    test('만들어 낸 규칙 문제는 빈칸 하나에 정답이 보기에 있다', () {
+      for (final activity in QuizVariants.patternPool) {
+        expect(
+          activity.sequence.where((kind) => kind == null).length,
+          1,
+          reason: activity.id,
+        );
+        expect(activity.choices, contains(activity.answer), reason: activity.id);
+        expect(activity.choices.toSet().length, activity.choices.length,
+            reason: activity.id);
+        expect(activity.choices, hasLength(3), reason: activity.id);
+      }
+    });
+
+    test('만들어 낸 더하기·빼기 문제의 답은 0~10 이고 보기에 있다', () {
+      for (final activity in QuizVariants.arithmeticPool) {
+        expect(activity.answer, inInclusiveRange(0, 10), reason: activity.id);
+        expect(activity.choices, hasLength(4), reason: activity.id);
+        expect(activity.choices.toSet().length, 4, reason: activity.id);
+        expect(activity.choices, contains(activity.answer), reason: activity.id);
+        if (!activity.addition) {
+          expect(activity.a, greaterThanOrEqualTo(activity.b));
+        }
+      }
+    });
+
+    test('만들어 낸 소리 문제는 읽어 줄 말과 정답 보기를 갖는다', () {
+      for (final item in QuizVariants.soundPool) {
+        expect(item.spokenText.trim(), isNotEmpty, reason: item.id);
+        expect(
+          item.options.map((option) => option.id),
+          contains(item.answerId),
+          reason: item.id,
+        );
+        expect(item.options, hasLength(4), reason: item.id);
+        expect(item.options.map((option) => option.id).toSet().length, 4,
+            reason: item.id);
+      }
+    });
+
+    test('한 판에 내는 문제 수는 그대로다', () {
+      expect(QuizVariants.deck(QuizVariants.countingPool, size: 8), hasLength(8));
+      expect(QuizVariants.deck(QuizVariants.comparePool, size: 6), hasLength(6));
+      expect(QuizVariants.deck(QuizVariants.patternPool, size: 6), hasLength(6));
+      expect(
+        QuizVariants.deck(QuizVariants.arithmeticPool, size: 8),
+        hasLength(8),
+      );
+      expect(QuizVariants.deck(QuizVariants.soundPool, size: 10), hasLength(10));
+    });
+  });
+
+  group('퀴즈 무작위 출제', () {
+    List<String> idsInOrder(dynamic state) {
+      final items = state.items as List<dynamic>;
+      return <String>[
+        for (final index in state.order as List<int>) items[index].id as String,
+      ];
+    }
+
+    Future<dynamic> openCounting(WidgetTester tester) async {
+      // 이전 화면을 내려 State 를 버리고 완전히 새로 연다.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      final manager = ProgressManager(store: MemoryProgressStore());
+      await manager.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.build(),
+          home: Scaffold(
+            body: CountingView(
+              manager: manager,
+              speaker: LetterSpeaker(),
+              modeId: 'm_counting',
+              onCelebrate: (CelebrationRequest request) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return tester.state(find.byType(CountingView));
+    }
+
+    testWidgets('다시 열면 문제와 순서가 새로 섞인다', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final first = idsInOrder(await openCounting(tester));
+      final second = idsInOrder(await openCounting(tester));
+
+      expect(first, isNot(second), reason: '두 번 열면 문제·순서가 달라야 한다');
+    });
+
+    testWidgets('한 바퀴 다 돌면 새 판으로 문제가 바뀐다', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final state = await openCounting(tester);
+      final firstRound = idsInOrder(state);
+      expect(state.index, 0);
+
+      for (var i = 0; i < 8; i++) {
+        state.nextQuestion();
+        await tester.pump();
+      }
+
+      expect(state.round, greaterThan(0));
+      expect(state.index, 0);
+      final nextRound = idsInOrder(state);
+      expect(
+        nextRound,
+        isNot(firstRound),
+        reason: '새 판에서는 문제·순서가 달라야 한다',
+      );
+    });
+
+    testWidgets('같은 퀴즈를 다시 누르면 새 판으로 시작한다', (tester) async {
+      await pumpApp(tester, Subject.math, 'm_counting');
+      final dynamic state = tester.state(find.byType(CountingView));
+      final firstRound = idsInOrder(state);
+
+      await tester.tap(find.text('다음'));
+      await tester.pump();
+      expect(state.index, 1);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('mode-tile-m_counting')),
+      );
+      await tester.pump();
+
+      expect(state.index, 0, reason: '새 판은 첫 문제부터 시작한다');
+      expect(
+        idsInOrder(state),
+        isNot(firstRound),
+        reason: '다시 누르면 문제·순서가 새로 섞인다',
+      );
     });
   });
 

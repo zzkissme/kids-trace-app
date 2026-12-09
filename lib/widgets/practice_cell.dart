@@ -45,25 +45,39 @@ class PracticeCell extends StatefulWidget {
 }
 
 class PracticeCellState extends State<PracticeCell> {
-  final List<Offset> _ink = <Offset>[];
+  /// 칸에 그은 획들. 손을 뗀 획도 여기에 남겨 두고, 다음 획은 새 목록으로
+  /// 덧붙인다. (예전에는 한 획만 들고 있어서 다음 획을 그을 때 앞획이 지워졌다)
+  final List<List<Offset>> _strokes = <List<Offset>>[];
+
+  /// 지금 그리고 있는 획 (손을 떼면 `null`)
+  List<Offset>? _current;
   bool _drawing = false;
 
-  bool get hasInk => _ink.isNotEmpty;
+  bool get hasInk => _strokes.isNotEmpty;
+
+  /// 테스트·디버깅용: 지금까지 남아 있는 획 수
+  int get strokeCount => _strokes.length;
+
+  /// 테스트·디버깅용: 남아 있는 획들의 점 개수 합
+  int get inkPointCount =>
+      _strokes.fold<int>(0, (sum, stroke) => sum + stroke.length);
 
   @override
   void didUpdateWidget(covariant PracticeCell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.clearToken != widget.clearToken ||
         oldWidget.char.symbol != widget.char.symbol) {
-      _ink.clear();
+      _strokes.clear();
+      _current = null;
       _drawing = false;
     }
   }
 
   void clear() {
-    if (_ink.isEmpty) return;
+    if (_strokes.isEmpty) return;
     setState(() {
-      _ink.clear();
+      _strokes.clear();
+      _current = null;
       _drawing = false;
     });
   }
@@ -79,24 +93,30 @@ class PracticeCellState extends State<PracticeCell> {
 
   void _down(Offset local, Size size) {
     HapticFeedback.selectionClick();
+    final stroke = <Offset>[_normalize(local, size)];
     setState(() {
       _drawing = true;
-      _ink
-        ..clear()
-        ..add(_normalize(local, size));
+      // 앞서 그은 획은 그대로 두고 새 획을 하나 더한다.
+      _strokes.add(stroke);
+      _current = stroke;
     });
   }
 
   void _move(Offset local, Size size) {
     if (!_drawing) return;
+    final stroke = _current;
+    if (stroke == null) return;
     final point = _normalize(local, size);
-    if (_ink.isNotEmpty && (point - _ink.last).distance < 0.004) return;
-    setState(() => _ink.add(point));
+    if (stroke.isNotEmpty && (point - stroke.last).distance < 0.004) return;
+    setState(() => stroke.add(point));
   }
 
   void _up() {
     if (!_drawing) return;
-    setState(() => _drawing = false);
+    setState(() {
+      _drawing = false;
+      _current = null;
+    });
   }
 
   @override
@@ -134,7 +154,10 @@ class PracticeCellState extends State<PracticeCell> {
                           char: widget.char,
                           isGuide: widget.isGuide,
                           showStrokeGuide: widget.showStrokeGuide,
-                          ink: List<Offset>.of(_ink),
+                          ink: <List<Offset>>[
+                            for (final stroke in _strokes)
+                              List<Offset>.of(stroke),
+                          ],
                           penColor: widget.penColor,
                           fontFamily:
                               Theme.of(context).textTheme.bodyMedium?.fontFamily,
@@ -193,7 +216,8 @@ class PracticeCellPainter extends CustomPainter {
   final PracticeChar char;
   final bool isGuide;
   final bool showStrokeGuide;
-  final List<Offset> ink;
+  /// 획마다 따로 담은 점 목록. 획끼리 이어지지 않게 각각 그린다.
+  final List<List<Offset>> ink;
   final Color penColor;
   final String? fontFamily;
   final List<StrokeGeometry> geometries;
@@ -382,35 +406,38 @@ class PracticeCellPainter extends CustomPainter {
 
   void _paintInk(Canvas canvas, Rect inner, double side) {
     if (ink.isEmpty) return;
-    final points = <Offset>[for (final point in ink) _toPx(point, inner)];
-    final path = Path()..moveTo(points.first.dx, points.first.dy);
-    if (points.length == 1) {
-      canvas.drawCircle(points.first, side * 0.03, Paint()..color = penColor);
-      return;
-    }
-    if (points.length == 2) {
-      path.lineTo(points[1].dx, points[1].dy);
-    } else {
-      for (var i = 1; i < points.length - 1; i++) {
-        final current = points[i];
-        final next = points[i + 1];
-        final middle = Offset(
-          (current.dx + next.dx) / 2,
-          (current.dy + next.dy) / 2,
-        );
-        path.quadraticBezierTo(current.dx, current.dy, middle.dx, middle.dy);
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = side * 0.055
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = penColor;
+    final dot = Paint()..color = penColor;
+
+    for (final stroke in ink) {
+      if (stroke.isEmpty) continue;
+      final points = <Offset>[for (final point in stroke) _toPx(point, inner)];
+      if (points.length == 1) {
+        canvas.drawCircle(points.first, side * 0.028, dot);
+        continue;
       }
-      path.lineTo(points.last.dx, points.last.dy);
+      final path = Path()..moveTo(points.first.dx, points.first.dy);
+      if (points.length == 2) {
+        path.lineTo(points[1].dx, points[1].dy);
+      } else {
+        for (var i = 1; i < points.length - 1; i++) {
+          final current = points[i];
+          final next = points[i + 1];
+          final middle = Offset(
+            (current.dx + next.dx) / 2,
+            (current.dy + next.dy) / 2,
+          );
+          path.quadraticBezierTo(current.dx, current.dy, middle.dx, middle.dy);
+        }
+        path.lineTo(points.last.dx, points.last.dy);
+      }
+      canvas.drawPath(path, pen);
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = side * 0.055
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = penColor,
-    );
   }
 
   Offset _toPx(Offset normalized, Rect rect) => Offset(

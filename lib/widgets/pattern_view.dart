@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/quiz_data.dart';
+import '../data/quiz_variants.dart';
 import '../theme/app_theme.dart';
 import 'pictures.dart';
 import 'quiz_shared.dart';
@@ -15,6 +16,7 @@ class PatternView extends QuizViewBase<PatternActivity> {
     required super.speaker,
     required super.modeId,
     required super.onCelebrate,
+    super.restartToken,
   });
 
   @override
@@ -24,7 +26,13 @@ class PatternView extends QuizViewBase<PatternActivity> {
 class _PatternViewState
     extends QuizState<PatternActivity, PatternView> {
   @override
-  List<PatternActivity> get items => QuizData.patterns;
+  late List<PatternActivity> items =
+      QuizVariants.deck(QuizVariants.patternPool, size: 6);
+
+  @override
+  void refreshItems() {
+    items = QuizVariants.deck(QuizVariants.patternPool, size: 6);
+  }
 
   @override
   String itemId(PatternActivity item) => item.id;
@@ -174,6 +182,7 @@ class ArithmeticView extends QuizViewBase<ArithmeticActivity> {
     required super.speaker,
     required super.modeId,
     required super.onCelebrate,
+    super.restartToken,
   });
 
   @override
@@ -183,7 +192,13 @@ class ArithmeticView extends QuizViewBase<ArithmeticActivity> {
 class _ArithmeticViewState
     extends QuizState<ArithmeticActivity, ArithmeticView> {
   @override
-  List<ArithmeticActivity> get items => QuizData.arithmetic;
+  late List<ArithmeticActivity> items =
+      QuizVariants.deck(QuizVariants.arithmeticPool, size: 8);
+
+  @override
+  void refreshItems() {
+    items = QuizVariants.deck(QuizVariants.arithmeticPool, size: 8);
+  }
 
   @override
   String itemId(ArithmeticActivity item) => item.id;
