@@ -25377,7 +25377,7 @@ s=b<=0||b>r.length?r.length:b
 return A.jD(A.j2(r,0,A.ws(s,"count",t.S),A.Y(r).c),c)},
 aMJ(){var s,r,q,p,o=A.b([],t.GE)
 for(s=1;s<=10;++s)for(r="ct_v_"+s+"_",q=0;q<3;++q){p=B.Ok[q]
-o.push(new A.fu(r+p.b,s,p,A.avS(s)))}return o},
+o.push(new A.fu(r+p.b,s,p,A.avS(s,1)))}return o},
 aMI(){var s,r,q,p,o,n,m=A.b([],t.oe)
 for(s=0,r=1;r<=10;++r)for(q="cp_v_"+r+"_",p=1;p<=10;++p){o=Math.abs(r-p)
 if(o<1||o>4)continue
@@ -25394,11 +25394,11 @@ j.push(new A.fB(n+k,A.b([q,q,l,q,q,null],s),l,A.avT(l,q)))
 j.push(new A.fB(p+k,A.b([q,l,l,q,l,null],s),l,A.avT(l,q)))}}return j},
 aMH(){var s,r,q,p,o,n,m=A.b([],t._M)
 for(s=0,r=1;r<=5;++r)for(q="ar_v_p_"+r+"_",p=1;p<=5;++p){o=s+1
-m.push(new A.f8(q+p,r,p,!0,B.lX[B.i.b_(s,3)],A.avS(r+p)))
+m.push(new A.f8(q+p,r,p,!0,B.lX[B.i.b_(s,3)],A.avS(r+p,0)))
 s=o}for(r=2;r<=10;++r)for(q="ar_v_m_"+r+"_",p=1;p<=4;++p){n=r-p
 if(n<0)continue
 o=s+1
-m.push(new A.f8(q+p,r,p,!1,B.lX[B.i.b_(s,3)],A.avS(n)))
+m.push(new A.f8(q+p,r,p,!1,B.lX[B.i.b_(s,3)],A.avS(n,0)))
 s=o}return m},
 aML(){var s,r,q,p,o,n,m,l,k,j,i,h,g=A.b([],t.al)
 for(s=[$.ji(),$.jj()],r=s.length,q=t.Ia,p=0;p<r;++p){o=s[p]
@@ -25409,11 +25409,11 @@ for(j=1;j<=3;++j){i=o[B.i.b_(n+j,o.length)]
 k.push(new A.cq(i.a,i.b,null))}h=m.r
 if(h==null)h=m.c
 g.push(new A.f3("sq_v_"+l,l,h,m.w,k))}}return g},
-avS(a){var s,r,q,p,o,n=A.b([a],t.t)
+avS(a,b){var s,r,q,p,o,n=A.b([a],t.t)
 for(s=[1,-1,2,-2,3,-3,4,-4],r=s.length,q=0;q<r;++q){p=s[q]
 if(n.length>=4)break
 o=a+p
-if(o<0||o>10)continue
+if(o<b||o>10)continue
 if(B.c.p(n,o))continue
 n.push(o)}return n},
 avT(a,b){return A.b([a,b,B.c.qo(B.lV,new A.aai(a,b))],t.jU)},
