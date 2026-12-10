@@ -17,11 +17,17 @@ class MemoryProgressStore implements ProgressStore {
 
   String? _data;
 
+  /// 시험에서 몇 번 저장했는지 볼 때 쓴다.
+  int writeCount = 0;
+
   @override
   Future<String?> read() async => _data;
 
   @override
-  Future<void> write(String data) async => _data = data;
+  Future<void> write(String data) async {
+    _data = data;
+    writeCount++;
+  }
 
   @override
   Future<void> clear() async => _data = null;

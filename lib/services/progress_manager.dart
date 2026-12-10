@@ -190,18 +190,64 @@ class ProgressManager extends ChangeNotifier {
     await _persist();
   }
 
-  Future<void> addChild(String name, {String avatar = '🐰'}) async {
+  Future<ChildProfile> addChild(
+    String name, {
+    String avatar = '🐰',
+    String? avatarDataUrl,
+  }) async {
+    final now = DateTime.now();
     final child = ChildProfile(
       id: ChildProfile.newId(),
       name: name.trim().isEmpty ? '우리 아이' : name.trim(),
       avatar: avatar,
-      createdAt: DateTime.now(),
+      avatarDataUrl:
+          avatarDataUrl == null || avatarDataUrl.isEmpty ? null : avatarDataUrl,
+      avatarUpdatedAt: avatarDataUrl == null || avatarDataUrl.isEmpty
+          ? null
+          : now,
+      createdAt: now,
     );
     _children[child.id] = child;
     _activeChildId = child.id;
     notifyListeners();
     await _persist();
+    return child;
   }
+
+  /// [child] 의 이름·아바타·사진을 바꿉니다. 바뀐 것이 없으면 false.
+  ///
+  /// 사진은 [avatarDataUrl] 에 data URL 을 넣으면 바뀌고, null 을 넣으면 지워집니다.
+  /// 아무것도 넣지 않으면(생략) 그대로 둡니다.
+  Future<bool> updateChild(
+    ChildProfile child, {
+    String? name,
+    String? avatar,
+    Object? avatarDataUrl = _unchangedAvatar,
+  }) async {
+    final current = _children[child.id];
+    if (current == null) return false;
+    final nextName = (name ?? current.name).trim();
+    final nextAvatar = avatar ?? current.avatar;
+    final photoChanged = !identical(avatarDataUrl, _unchangedAvatar);
+    final nextPhoto = photoChanged
+        ? (avatarDataUrl as String?)
+        : current.avatarDataUrl;
+    final nameChanged = nextName.isNotEmpty && nextName != current.name;
+    if (!photoChanged && !nameChanged && nextAvatar == current.avatar) {
+      return false;
+    }
+    _children[current.id] = current.copyWith(
+      name: nextName.isEmpty ? current.name : nextName,
+      avatar: nextAvatar,
+      avatarDataUrl: nextPhoto,
+      avatarUpdatedAt: DateTime.now(),
+    );
+    notifyListeners();
+    await _persist();
+    return true;
+  }
+
+  static const Object _unchangedAvatar = Object();
 
   Future<void> switchChild(String childId) async {
     if (!_children.containsKey(childId)) return;

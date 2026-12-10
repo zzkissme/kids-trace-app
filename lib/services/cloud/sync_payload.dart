@@ -54,7 +54,8 @@ class SyncPayload {
 /// 진도 두 벌을 합친다.
 ///
 /// - 아이: id 가 같으면 한 명. 이름은 기본값(`우리 아이`)이 아닌 쪽을 남기고,
-///   만든 시각은 이른 쪽을 남긴다.
+///   만든 시각은 이른 쪽을 남긴다. 사진(아바타)은 마지막으로 바꾼 쪽을 남긴다
+///   — 사진을 넣은 것도, 지운 것도 하나의 변경이라 `avatarUpdatedAt` 이 늦은 쪽이 이긴다.
 /// - 글자 진도: 별·시도 횟수·완성 획은 **많은 쪽**, 마지막 연습 시각은 **늦은 쪽**.
 ///   (같은 글자를 두 기기에서 연습해도 별이 두 배로 늘지 않는다)
 Map<String, dynamic> mergeProgressData(
@@ -69,26 +70,31 @@ Map<String, dynamic> mergeProgressData(
       if (item is! Map) continue;
       final id = item['id'] as String? ?? '';
       if (id.isEmpty) continue;
-      final json = <String, dynamic>{
+      final json = _orderedChild(<String, dynamic>{
         'id': id,
         'name': item['name'] as String? ?? '우리 아이',
         'avatar': item['avatar'] as String? ?? '🐻',
+        'avatarDataUrl': item['avatarDataUrl'],
+        'avatarUpdatedAt': item['avatarUpdatedAt'],
         'createdAt': item['createdAt'] as String? ??
             DateTime.fromMillisecondsSinceEpoch(0).toIso8601String(),
-      };
+      });
       final existing = children[id];
       if (existing == null) {
         children[id] = json;
         continue;
       }
-      if (existing['name'] == '우리 아이' && json['name'] != '우리 아이') {
-        existing['name'] = json['name'];
+      final merged = <String, dynamic>{...existing};
+      if (merged['name'] == '우리 아이' && json['name'] != '우리 아이') {
+        merged['name'] = json['name'];
       }
-      final mine = DateTime.tryParse(existing['createdAt'] as String? ?? '');
+      _mergeAvatar(merged, json);
+      final mine = DateTime.tryParse(merged['createdAt'] as String? ?? '');
       final theirs = DateTime.tryParse(json['createdAt'] as String? ?? '');
       if (theirs != null && (mine == null || theirs.isBefore(mine))) {
-        existing['createdAt'] = json['createdAt'];
+        merged['createdAt'] = json['createdAt'];
       }
+      children[id] = _orderedChild(merged);
     }
   }
 
@@ -185,6 +191,44 @@ Map<String, dynamic> mergeProgressData(
     'activeChildId': activeChildId,
     'children': childList,
     'progress': progressList,
+  };
+}
+
+/// 사진·아바타는 마지막으로 바꾼 쪽을 남긴다.
+///
+/// 한쪽이 사진을 지웠다면 지운 쪽이 이겨서 사진이 없는 상태로 남는다.
+/// (예전 프로필처럼 시각이 없는 쪽은 바꾼 적 없는 것으로 본다)
+void _mergeAvatar(Map<String, dynamic> existing, Map<String, dynamic> incoming) {
+  DateTime? stampOf(Map<String, dynamic> json) =>
+      DateTime.tryParse(json['avatarUpdatedAt'] as String? ?? '');
+
+  final mine = stampOf(existing);
+  final theirs = stampOf(incoming);
+  if (theirs == null || (mine != null && !theirs.isAfter(mine))) return;
+  existing['avatarUpdatedAt'] = incoming['avatarUpdatedAt'];
+  existing['avatar'] = incoming['avatar'];
+  final photo = incoming['avatarDataUrl'];
+  if (photo is String && photo.isNotEmpty) {
+    existing['avatarDataUrl'] = photo;
+  } else {
+    existing.remove('avatarDataUrl');
+  }
+}
+
+/// 아이 한 명의 JSON 키 순서를 늘 같게 맞춘다.
+///
+/// 기기 저장과 계정 저장의 글자를 그대로 견주어 "바뀐 것이 있는지"를 보므로,
+/// 합친 결과도 처음 저장한 것과 같은 순서여야 괜한 다시 올리기가 생기지 않는다.
+Map<String, dynamic> _orderedChild(Map<String, dynamic> source) {
+  final photo = source['avatarDataUrl'];
+  final stamp = source['avatarUpdatedAt'];
+  return <String, dynamic>{
+    'id': source['id'],
+    'name': source['name'],
+    'avatar': source['avatar'],
+    if (photo is String && photo.isNotEmpty) 'avatarDataUrl': photo,
+    if (stamp is String && stamp.isNotEmpty) 'avatarUpdatedAt': stamp,
+    'createdAt': source['createdAt'],
   };
 }
 

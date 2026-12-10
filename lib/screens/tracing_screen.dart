@@ -17,6 +17,7 @@ import '../models/learning.dart';
 import '../services/cloud/sync_controller.dart';
 import '../services/custom_words.dart';
 import '../services/fullscreen/fullscreen.dart';
+import '../services/photo/child_photo_picker.dart';
 import '../services/progress_manager.dart';
 import '../services/progress_store_base.dart';
 import '../services/speech/letter_speaker.dart';
@@ -24,6 +25,8 @@ import '../theme/app_theme.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/assembly_view.dart';
 import '../widgets/celebration_overlay.dart';
+import '../widgets/child_avatar.dart';
+import '../widgets/child_editor_dialog.dart';
 import '../widgets/counting_view.dart';
 import '../widgets/custom_word_chip.dart';
 import '../widgets/glyph_practice_view.dart';
@@ -48,6 +51,7 @@ class TracingScreen extends StatefulWidget {
     this.initialSubject = Subject.korean,
     this.initialModeId,
     this.wordMaskOverride,
+    this.photoPicker,
   });
 
   final ProgressManager manager;
@@ -69,6 +73,9 @@ class TracingScreen extends StatefulWidget {
 
   /// 낱말 판정용 안내 글씨 격자를 직접 넣을 때 (테스트용)
   final GuideTextMask? wordMaskOverride;
+
+  /// 아이 사진 고르기. 넣지 않으면 지금 환경의 사진 고르기를 쓴다 (테스트용으로 열어 둔다).
+  final Future<ChildPhotoPick> Function()? photoPicker;
 
   @override
   State<TracingScreen> createState() => _TracingScreenState();
@@ -550,7 +557,7 @@ class _TracingScreenState extends State<TracingScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '아이마다 진도와 별을 따로 모아요. 로그인하면 이 진도가 계정에도 저장돼요.',
+                  '아이마다 진도와 별을 따로 모아요. 연필 단추로 사진·이름을 바꿀 수 있어요.',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppTheme.softNavy.withValues(alpha: 0.9),
@@ -566,6 +573,7 @@ class _TracingScreenState extends State<TracingScreen> {
                       _manager.switchChild(child.id);
                       Navigator.of(sheetContext).pop();
                     },
+                    onEdit: () => _editChild(child),
                   ),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -597,81 +605,16 @@ class _TracingScreenState extends State<TracingScreen> {
   }
 
   Future<void> _addChild([BuildContext? sheetContext]) async {
-    final controller = TextEditingController();
-    String avatar = '🐰';
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text(
-            '아이 추가',
-            style: TextStyle(fontWeight: FontWeight.w900),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              TextField(
-                controller: controller,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: '아이 이름',
-                  hintText: '예: 지우',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onSubmitted: (value) =>
-                    Navigator.of(dialogContext).pop(value.trim()),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                children: <String>['🐻', '🐰', '🐱', '🦊', '🐼', '🐤']
-                    .map(
-                      (emoji) => GestureDetector(
-                        onTap: () => setDialogState(() => avatar = emoji),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: avatar == emoji
-                                ? AppTheme.coral.withValues(alpha: 0.18)
-                                : Colors.transparent,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: avatar == emoji
-                                  ? AppTheme.coral
-                                  : const Color(0xFFE3E8F0),
-                            ),
-                          ),
-                          child: Text(
-                            emoji,
-                            style: const TextStyle(fontSize: 24),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('취소'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              style: FilledButton.styleFrom(backgroundColor: AppTheme.coral),
-              child: const Text('추가'),
-            ),
-          ],
-        ),
-      ),
+    final result = await showChildEditorDialog(
+      context,
+      pickPhoto: widget.photoPicker,
     );
-    controller.dispose();
-    if (name == null || name.isEmpty) return;
-    await _manager.addChild(name, avatar: avatar);
+    if (result == null || !mounted) return;
+    await _manager.addChild(
+      result.name,
+      avatar: result.avatar,
+      avatarDataUrl: result.avatarDataUrl,
+    );
     if (!mounted) return;
     if (sheetContext != null && sheetContext.mounted) {
       Navigator.of(sheetContext).pop();
@@ -680,6 +623,22 @@ class _TracingScreenState extends State<TracingScreen> {
       _restartToken++;
       _strokeIndex = 0;
     });
+  }
+
+  /// 이미 있는 아이의 이름·사진을 바꾼다. (열려 있는 시트는 그대로 두고 창만 위에 띄운다)
+  Future<void> _editChild(ChildProfile child) async {
+    final result = await showChildEditorDialog(
+      context,
+      child: child,
+      pickPhoto: widget.photoPicker,
+    );
+    if (result == null) return;
+    await _manager.updateChild(
+      child,
+      name: result.name,
+      avatar: result.avatar,
+      avatarDataUrl: result.avatarDataUrl,
+    );
   }
 
   /// 연습장으로 이동한다. 적은 글자로 획 가이드 칸과 빈칸을 만드는 화면이다.
@@ -699,9 +658,7 @@ class _TracingScreenState extends State<TracingScreen> {
     showAccountSheet(
       context,
       sync: _sync,
-      children: _manager.children,
-      activeChildId: _manager.activeChildId,
-      starsOf: (childId) => _manager.totalStars(childId: childId),
+      progress: _manager,
       onChildSelected: (childId) {
         _manager.switchChild(childId);
         if (!mounted) return;
@@ -713,6 +670,7 @@ class _TracingScreenState extends State<TracingScreen> {
         });
       },
       onAddChild: () => _addChild(),
+      onEditChild: _editChild,
     );
   }
 
@@ -1698,6 +1656,7 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: 2),
           if (!stacked && constraints.maxWidth >= 1100)
             InkWell(
+              key: const ValueKey<String>('child-pill'),
               onTap: onChildTap,
               borderRadius: BorderRadius.circular(22),
               child: Container(
@@ -1709,13 +1668,11 @@ class _TopBar extends StatelessWidget {
                 ),
                 child: Row(
                   children: <Widget>[
-                    CircleAvatar(
+                    ChildAvatar(
+                      child: manager.activeChild,
                       radius: 18,
-                      backgroundColor: const Color(0xFFFFF3D6),
-                      child: Text(
-                        manager.activeChild.avatar,
-                        style: const TextStyle(fontSize: 20),
-                      ),
+                      photoKey: const ValueKey<String>('child-photo-pill'),
+                      borderColor: const Color(0xFFFFE0B2),
                     ),
                     const SizedBox(width: 8),
                     ConstrainedBox(
@@ -2473,12 +2430,14 @@ class _ChildRow extends StatelessWidget {
     required this.selected,
     required this.stars,
     required this.onTap,
+    required this.onEdit,
   });
 
   final ChildProfile child;
   final bool selected;
   final int stars;
   final VoidCallback onTap;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -2486,19 +2445,41 @@ class _ChildRow extends StatelessWidget {
       onTap: onTap,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      leading: CircleAvatar(
+      leading: ChildAvatar(
+        child: child,
         radius: 22,
-        backgroundColor: const Color(0xFFFFF3D6),
-        child: Text(child.avatar, style: const TextStyle(fontSize: 22)),
+        photoKey: ValueKey<String>('child-photo-row-${child.id}'),
+        borderColor: const Color(0xFFFFE0B2),
       ),
       title: Text(
         child.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
       ),
       subtitle: Text('별 $stars개'),
-      trailing: selected
-          ? const Icon(Icons.check_circle_rounded, color: AppTheme.coral)
-          : const Icon(Icons.circle_outlined, color: Color(0xFFDDE3EC)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          IconButton(
+            key: ValueKey<String>('child-edit-${child.id}'),
+            onPressed: onEdit,
+            tooltip: '사진 · 이름 바꾸기',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Icons.edit_rounded,
+              size: 20,
+              color: AppTheme.softNavy,
+            ),
+          ),
+          Icon(
+            selected
+                ? Icons.check_circle_rounded
+                : Icons.circle_outlined,
+            color: selected ? AppTheme.coral : const Color(0xFFDDE3EC),
+          ),
+        ],
+      ),
     );
   }
 }

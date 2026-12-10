@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../models/child_profile.dart';
 import '../services/cloud/cloud_api.dart';
 import '../services/cloud/sync_controller.dart';
+import '../services/progress_manager.dart';
 import '../theme/app_theme.dart';
+import 'child_avatar.dart';
 
 /// 위쪽 막대의 계정 단추.
 ///
@@ -187,11 +189,10 @@ class _StatusDot extends StatelessWidget {
 Future<void> showAccountSheet(
   BuildContext context, {
   required SyncController sync,
-  required List<ChildProfile> children,
-  required String activeChildId,
-  required int Function(String childId) starsOf,
+  required ProgressManager progress,
   required ValueChanged<String> onChildSelected,
   required VoidCallback onAddChild,
+  required ValueChanged<ChildProfile> onEditChild,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -201,16 +202,15 @@ Future<void> showAccountSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
     ),
     builder: (sheetContext) => AnimatedBuilder(
-      animation: sync,
+      // 로그인 상태가 바뀜 때와 아이 사진·이름이 바뀜 때 모두 새로 그린다.
+      animation: Listenable.merge(<Listenable>[sync, progress]),
       builder: (context, _) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
         ),
         child: AccountSheet(
           sync: sync,
-          children: children,
-          activeChildId: activeChildId,
-          starsOf: starsOf,
+          progress: progress,
           onChildSelected: (id) {
             Navigator.of(sheetContext).pop();
             onChildSelected(id);
@@ -219,6 +219,7 @@ Future<void> showAccountSheet(
             Navigator.of(sheetContext).pop();
             onAddChild();
           },
+          onEditChild: onEditChild,
           onClose: () => Navigator.of(sheetContext).maybePop(),
         ),
       ),
@@ -231,20 +232,18 @@ class AccountSheet extends StatefulWidget {
   const AccountSheet({
     super.key,
     required this.sync,
-    required this.children,
-    required this.activeChildId,
-    required this.starsOf,
+    required this.progress,
     required this.onChildSelected,
     required this.onAddChild,
+    required this.onEditChild,
     required this.onClose,
   });
 
   final SyncController sync;
-  final List<ChildProfile> children;
-  final String activeChildId;
-  final int Function(String childId) starsOf;
+  final ProgressManager progress;
   final ValueChanged<String> onChildSelected;
   final VoidCallback onAddChild;
+  final ValueChanged<ChildProfile> onEditChild;
   final VoidCallback onClose;
 
   @override
@@ -379,7 +378,7 @@ class _AccountSheetState extends State<AccountSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                '아이마다 별과 진도가 따로 쌓여요.',
+                '아이마다 별과 진도가 따로 쌓여요. 연필 단추로 사진·이름을 바꿀 수 있어요.',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -387,12 +386,13 @@ class _AccountSheetState extends State<AccountSheet> {
                 ),
               ),
               const SizedBox(height: 10),
-              for (final child in widget.children)
+              for (final child in widget.progress.children)
                 _AccountChildRow(
                   child: child,
-                  selected: child.id == widget.activeChildId,
-                  stars: widget.starsOf(child.id),
+                  selected: child.id == widget.progress.activeChildId,
+                  stars: widget.progress.totalStars(childId: child.id),
                   onTap: () => widget.onChildSelected(child.id),
+                  onEdit: () => widget.onEditChild(child),
                 ),
               const SizedBox(height: 6),
               SizedBox(
@@ -967,12 +967,14 @@ class _AccountChildRow extends StatelessWidget {
     required this.selected,
     required this.stars,
     required this.onTap,
+    required this.onEdit,
   });
 
   final ChildProfile child;
   final bool selected;
   final int stars;
   final VoidCallback onTap;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -997,13 +999,11 @@ class _AccountChildRow extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
-                CircleAvatar(
+                ChildAvatar(
+                  child: child,
                   radius: 18,
-                  backgroundColor: const Color(0xFFFFF3D6),
-                  child: Text(
-                    child.avatar,
-                    style: const TextStyle(fontSize: 19),
-                  ),
+                  photoKey: ValueKey<String>('account-child-photo-${child.id}'),
+                  borderColor: const Color(0xFFFFE0B2),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1016,6 +1016,17 @@ class _AccountChildRow extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       color: selected ? AppTheme.coralDeep : AppTheme.navy,
                     ),
+                  ),
+                ),
+                IconButton(
+                  key: ValueKey<String>('account-child-edit-${child.id}'),
+                  onPressed: onEdit,
+                  tooltip: '사진 · 이름 바꾸기',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.edit_rounded,
+                    size: 19,
+                    color: AppTheme.softNavy,
                   ),
                 ),
                 const Icon(
