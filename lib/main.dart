@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/tracing_screen.dart';
+import 'services/cloud/cloud_client.dart';
 import 'services/cloud/sync_controller.dart';
 import 'services/custom_words.dart';
 import 'services/progress_manager.dart';
@@ -34,7 +35,11 @@ class _KidsTraceAppState extends State<KidsTraceApp> {
     super.initState();
     _manager = ProgressManager();
     _words = CustomWordManager();
-    _sync = SyncController(progress: _manager, words: _words);
+    _sync = SyncController(
+      progress: _manager,
+      words: _words,
+      client: createCloudClient(),
+    );
     _boot();
   }
 

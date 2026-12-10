@@ -68,7 +68,7 @@ class AlphabetData {
       _line(const Offset(0.3, 0.12), const Offset(0.78, 0.12), '위 가로로!'),
       _line(const Offset(0.3, 0.5), const Offset(0.7, 0.5), '가운데 가로로!'),
     ]),
-    _letter('G', '지', 'C를 그리고 위로 올라가 가운데로!', <TraceStroke>[
+    _letter('G', '지', 'C를 그리고 가운데로 가로, 오른쪽 세로!', <TraceStroke>[
       StrokeBuilder.arc(
         const Offset(0.52, 0.5),
         0.32,
@@ -79,11 +79,12 @@ class AlphabetData {
       ),
       StrokeBuilder.polyline(
         const <Offset>[
-          Offset(0.718, 0.791),
+          Offset(0.52, 0.5),
           Offset(0.72, 0.5),
-          Offset(0.54, 0.5),
+          Offset(0.72, 0.78),
         ],
-        hint: '올라가서 가운데로!',
+        radius: 0.02,
+        hint: '가운데에서 오른쪽으로, 아래로!',
       ),
     ]),
     _letter('H', '에이치', '두 세로획을 세우고 가운데 가로!', <TraceStroke>[
@@ -120,30 +121,23 @@ class AlphabetData {
         hint: '아래로 갔다가 오른쪽으로!',
       ),
     ]),
-    _letter('M', '엠', '위아래로 지그재그!', <TraceStroke>[
+    _letter('M', '엠', '왼쪽 세로로 내려간 뒤 산을 두 번 넘어요!', <TraceStroke>[
+      _line(const Offset(0.18, 0.12), const Offset(0.18, 0.88), '왼쪽 세로로 아래로!'),
       StrokeBuilder.polyline(
         const <Offset>[
-          Offset(0.18, 0.88),
           Offset(0.18, 0.12),
           Offset(0.5, 0.52),
           Offset(0.82, 0.12),
           Offset(0.82, 0.88),
         ],
         radius: 0.02,
-        hint: '위아래로 지그재그!',
+        hint: '비스듬히 내려가 다시 올라가 오른쪽 세로로!',
       ),
     ]),
-    _letter('N', '엔', '위에서 아래로, 다시 위로!', <TraceStroke>[
-      StrokeBuilder.polyline(
-        const <Offset>[
-          Offset(0.24, 0.88),
-          Offset(0.24, 0.12),
-          Offset(0.76, 0.88),
-          Offset(0.76, 0.12),
-        ],
-        radius: 0.02,
-        hint: '비스듬히 그어 올라가요!',
-      ),
+    _letter('N', '엔', '왼쪽 세로, 비스듬한 선, 오른쪽 세로!', <TraceStroke>[
+      _line(const Offset(0.24, 0.12), const Offset(0.24, 0.88), '왼쪽 세로로 아래로!'),
+      _line(const Offset(0.24, 0.12), const Offset(0.76, 0.88), '비스듬히 오른쪽 아래로!'),
+      _line(const Offset(0.76, 0.12), const Offset(0.76, 0.88), '오른쪽 세로로 아래로!'),
     ]),
     _letter('O', '오', '동그라미를 한 번에 빙글!', <TraceStroke>[
       StrokeBuilder.ellipse(
