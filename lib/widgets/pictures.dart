@@ -23,7 +23,10 @@ enum PictureKind {
   heart('하트'),
   circle('동그라미'),
   triangle('세모'),
-  square('네모');
+  square('네모'),
+
+  /// 부모가 저장한 내 단어 — 그림 대신 공책과 연필
+  custom('내 단어');
 
   const PictureKind(this.label);
 
@@ -101,6 +104,8 @@ class PicturePainter extends CustomPainter {
         _shapeTriangle(canvas);
       case PictureKind.square:
         _shapeSquare(canvas);
+      case PictureKind.custom:
+        _customWord(canvas);
     }
     canvas.restore();
   }
@@ -113,6 +118,35 @@ class PicturePainter extends CustomPainter {
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round
     ..color = color;
+
+  // ---------------------------------------------------------------- 내 단어
+  /// 공책 위에 놓인 연필 — 그림이 정해지지 않은 내 단어를 나타낸다.
+  void _customWord(Canvas canvas) {
+    final paper = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0.16, 0.14, 0.64, 0.70),
+      const Radius.circular(0.10),
+    );
+    canvas.drawRRect(paper, _fill(const Color(0xFFFFFFFF)));
+    canvas.drawRRect(paper, _stroke(const Color(0xFFB7C8DE), 0.03));
+    final line = _stroke(const Color(0xFFCBD9EA), 0.028);
+    for (var i = 0; i < 3; i++) {
+      final y = 0.32 + i * 0.14;
+      canvas.drawLine(Offset(0.26, y), Offset(0.66, y), line);
+    }
+    final pencil = Path()
+      ..moveTo(0.62, 0.88)
+      ..lineTo(0.84, 0.52)
+      ..lineTo(0.93, 0.60)
+      ..lineTo(0.71, 0.95)
+      ..close();
+    canvas.drawPath(pencil, _fill(tint ?? const Color(0xFFF4653F)));
+    final tip = Path()
+      ..moveTo(0.62, 0.88)
+      ..lineTo(0.71, 0.95)
+      ..lineTo(0.58, 0.98)
+      ..close();
+    canvas.drawPath(tip, _fill(const Color(0xFFFFC93C)));
+  }
 
   // ---------------------------------------------------------------- 사과
   void _apple(Canvas canvas) {

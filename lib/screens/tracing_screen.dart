@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/alphabet_data.dart';
 import '../data/glyph_data.dart';
+import '../data/practice_input.dart';
 import '../data/quiz_data.dart';
 import '../data/quiz_variants.dart';
 import '../data/shape_data.dart';
@@ -13,13 +14,18 @@ import '../models/celebration.dart';
 import '../models/child_profile.dart';
 import '../models/glyph.dart';
 import '../models/learning.dart';
+import '../services/cloud/sync_controller.dart';
+import '../services/custom_words.dart';
 import '../services/fullscreen/fullscreen.dart';
 import '../services/progress_manager.dart';
+import '../services/progress_store_base.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
+import '../widgets/account_sheet.dart';
 import '../widgets/assembly_view.dart';
 import '../widgets/celebration_overlay.dart';
 import '../widgets/counting_view.dart';
+import '../widgets/custom_word_chip.dart';
 import '../widgets/glyph_practice_view.dart';
 import '../widgets/guide_text_layout.dart';
 import '../widgets/korean_word_view.dart';
@@ -36,6 +42,8 @@ class TracingScreen extends StatefulWidget {
   const TracingScreen({
     super.key,
     required this.manager,
+    this.words,
+    this.sync,
     this.speaker,
     this.initialSubject = Subject.korean,
     this.initialModeId,
@@ -43,6 +51,12 @@ class TracingScreen extends StatefulWidget {
   });
 
   final ProgressManager manager;
+
+  /// 내 단어 목록 (연습장과 낱말 놀이가 같이 쓴다)
+  final CustomWordManager? words;
+
+  /// 로그인·동기화 (없으면 기기 저장만)
+  final SyncController? sync;
 
   /// 글자 읽기 도우미. 테스트에서 기록용 엔진을 넣을 수 있도록 열어 둔다.
   final LetterSpeaker? speaker;
@@ -93,6 +107,14 @@ class _TracingScreenState extends State<TracingScreen> {
 
   late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
 
+  /// 내 단어 — 넣어 주지 않으면 이 화면 안에서만 쓰는 빈 목록
+  late final CustomWordManager _customWords =
+      widget.words ?? CustomWordManager(store: MemoryProgressStore());
+
+  /// 로그인·동기화 — 넣어 주지 않으면 클라우드 없이 기기 저장만
+  late final SyncController _sync =
+      widget.sync ?? SyncController(progress: _manager, words: _customWords);
+
   ProgressManager get _manager => widget.manager;
 
   static const int _numberPageSize = 10;
@@ -102,6 +124,8 @@ class _TracingScreenState extends State<TracingScreen> {
     super.initState();
     _subject = _mode.subject;
     _syncGlyphSelection();
+    // 연습장에서 저장한 단어가 낱말 놀이에도 바로 보이도록
+    _customWords.addListener(_onCustomWordsChanged);
     // 브라우저에서 Esc 등으로 전체화면을 벗어나면 화면도 원래대로 돌린다.
     Fullscreen.watch((active) {
       if (!mounted) return;
@@ -109,8 +133,13 @@ class _TracingScreenState extends State<TracingScreen> {
     });
   }
 
+  void _onCustomWordsChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _customWords.removeListener(_onCustomWordsChanged);
     _speaker.stop();
     if (_focusMode) Fullscreen.exit();
     super.dispose();
@@ -186,11 +215,45 @@ class _TracingScreenState extends State<TracingScreen> {
 
   List<WordItem> get _words => WordData.of(_subject);
 
+  /// 저장해 둔 내 단어 (현재 과목의 단어 놀이에서도 함께 쓴다)
+  List<WordItem> get _customWordItems => _customWords.words
+      .map(WordData.customWord)
+      .toList(growable: false);
+
+  /// 내 단어 + 기본 낱말 (이전·다음으로 넘길 때 쓰는 목록)
+  List<WordItem> get _wordAll =>
+      <WordItem>[..._customWordItems, ..._words];
+
   WordItem get _activeWord {
     for (final word in _words) {
       if (word.id == _selectedWordId) return word;
     }
+    for (final word in _customWordItems) {
+      if (word.id == _selectedWordId) return word;
+    }
     return _words.first;
+  }
+
+  /// 연습장·낱말 놀이에서 함께 쓰는 내 단어 편집
+  Future<void> _addCustomWordDialog() async {
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _CustomWordDialog(words: _customWords),
+    );
+    if (saved == null || !mounted) return;
+    setState(() {
+      _selectedWordId = WordData.customWord(
+        CustomWord(text: PracticeInput.clean(saved), createdAt: DateTime.now()),
+      ).id;
+    });
+  }
+
+  Future<void> _removeCustomWord(WordItem word) async {
+    await _customWords.remove(word.display);
+    if (!mounted) return;
+    if (_selectedWordId == word.id) {
+      setState(() => _selectedWordId = _words.first.id);
+    }
   }
 
   /// 메뉴를 바꾸면 그 메뉴의 첫 글자·첫 낱말로 맞춘다.
@@ -390,13 +453,13 @@ class _TracingScreenState extends State<TracingScreen> {
   }
 
   void _nextWord() {
-    final words = _words;
+    final words = _wordAll;
     final index = words.indexWhere((word) => word.id == _activeWord.id);
     _selectWord(words[(index + 1) % words.length]);
   }
 
   void _previousWord() {
-    final words = _words;
+    final words = _wordAll;
     final index = words.indexWhere((word) => word.id == _activeWord.id);
     _selectWord(words[(index - 1 + words.length) % words.length]);
   }
@@ -487,7 +550,7 @@ class _TracingScreenState extends State<TracingScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '아이마다 진도와 별을 따로 모아요. 로그인을 붙이면 이 목록이 계정으로 바뀝니다.',
+                  '아이마다 진도와 별을 따로 모아요. 로그인하면 이 진도가 계정에도 저장돼요.',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppTheme.softNavy.withValues(alpha: 0.9),
@@ -533,7 +596,7 @@ class _TracingScreenState extends State<TracingScreen> {
     );
   }
 
-  Future<void> _addChild(BuildContext sheetContext) async {
+  Future<void> _addChild([BuildContext? sheetContext]) async {
     final controller = TextEditingController();
     String avatar = '🐰';
     final name = await showDialog<String>(
@@ -610,7 +673,9 @@ class _TracingScreenState extends State<TracingScreen> {
     if (name == null || name.isEmpty) return;
     await _manager.addChild(name, avatar: avatar);
     if (!mounted) return;
-    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+    if (sheetContext != null && sheetContext.mounted) {
+      Navigator.of(sheetContext).pop();
+    }
     setState(() {
       _restartToken++;
       _strokeIndex = 0;
@@ -621,8 +686,33 @@ class _TracingScreenState extends State<TracingScreen> {
   void _openPracticePad() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => PracticePadScreen(speaker: _speaker),
+        builder: (context) => PracticePadScreen(
+          speaker: _speaker,
+          wordManager: _customWords,
+        ),
       ),
+    );
+  }
+
+  /// 계정·동기화 시트 (아이 고르기도 이 안에서 한다)
+  void _showAccountSheet() {
+    showAccountSheet(
+      context,
+      sync: _sync,
+      children: _manager.children,
+      activeChildId: _manager.activeChildId,
+      starsOf: (childId) => _manager.totalStars(childId: childId),
+      onChildSelected: (childId) {
+        _manager.switchChild(childId);
+        if (!mounted) return;
+        setState(() {
+          _restartToken++;
+          _strokeIndex = 0;
+          _attemptRecorded = false;
+          _celebration = null;
+        });
+      },
+      onAddChild: () => _addChild(),
     );
   }
 
@@ -647,6 +737,12 @@ class _TracingScreenState extends State<TracingScreen> {
                 '• 연습장: 위쪽 [연습장] 버튼에서 아이 이름·배운 낱말을 직접 적으면 '
                 '글자마다 획 가이드 칸과 빈칸이 만들어집니다. 칸 구성(따라 1·빈칸 2 등)·'
                 '칸 크기·크레파스 색을 고를 수 있어요.',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 내 단어: 연습장 입력칸 오른쪽 책갈피 단추를 누르면 지금 적은 글자를 '
+                '"내 단어"로 저장해요. 저장한 단어는 연습장 위쪽과 낱말 놀이 왼쪽에 '
+                '나와서 한 번에 불러 쓸 수 있고, X 로 지울 수 있어요.',
               ),
               SizedBox(height: 8),
               Text(
@@ -694,7 +790,9 @@ class _TracingScreenState extends State<TracingScreen> {
               ),
               SizedBox(height: 8),
               Text(
-                '• 진도는 이 기기에 저장됩니다. 로그인을 붙이면 아이별로 클라우드에 이어서 저장할 수 있게 만들어 두었습니다.',
+                '• 진도와 내 단어는 이 기기에 저장됩니다. 오른쪽 위 [로그인 · 동기화]에서 '
+                'Google 계정이나 이메일로 로그인하면 같은 내용이 계정에도 저장되어 '
+                '다른 기기에서도 이어서 할 수 있어요. 로그인하지 않아도 앱은 그대로 쓸 수 있습니다.',
               ),
             ],
           ),
@@ -765,9 +863,11 @@ class _TracingScreenState extends State<TracingScreen> {
       children: <Widget>[
         _TopBar(
           manager: _manager,
+          sync: _sync,
           subject: _subject,
           onSubjectChanged: _switchSubject,
           onPracticeTap: _openPracticePad,
+          onAccountTap: _showAccountSheet,
           onChildTap: _showChildSheet,
           onInfoTap: _showAbout,
           onFullscreenTap: _toggleFullscreen,
@@ -1016,19 +1116,21 @@ class _TracingScreenState extends State<TracingScreen> {
           ),
         );
       case ModeKind.word:
-        return ListView.separated(
+        return ListView(
           padding: EdgeInsets.zero,
-          itemCount: _words.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final word = _words[index];
-            return WordListTile(
-              word: word,
-              selected: word.id == _activeWord.id,
-              stars: _manager.starsFor(word.id),
-              onTap: () => _selectWord(word),
-            );
-          },
+          children: <Widget>[
+            _buildCustomWordSection(),
+            const SizedBox(height: 10),
+            for (var i = 0; i < _words.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(height: 8),
+              WordListTile(
+                word: _words[i],
+                selected: _words[i].id == _activeWord.id,
+                stars: _manager.starsFor(_words[i].id),
+                onTap: () => _selectWord(_words[i]),
+              ),
+            ],
+          ],
         );
       case ModeKind.assembly:
         return ListView(
@@ -1196,13 +1298,14 @@ class _TracingScreenState extends State<TracingScreen> {
   }
 
   Widget _buildWordStrip() {
+    final words = _wordAll;
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 2),
-      itemCount: _words.length,
+      itemCount: words.length,
       separatorBuilder: (_, _) => const SizedBox(width: 8),
       itemBuilder: (context, index) {
-        final word = _words[index];
+        final word = words[index];
         final selected = word.id == _activeWord.id;
         return SizedBox(
           width: 84,
@@ -1248,6 +1351,81 @@ class _TracingScreenState extends State<TracingScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// 왼쪽 패널의 내 단어 칸 — 저장·지우기·고르기를 연습장과 똑같이 한다.
+  Widget _buildCustomWordSection() {
+    final items = _customWordItems;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 8, 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFCFEDE5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.bookmark_added_rounded,
+                size: 17,
+                color: AppTheme.teal,
+              ),
+              const SizedBox(width: 5),
+              const Expanded(
+                child: Text(
+                  '내 단어',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.teal,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: _addCustomWordDialog,
+                borderRadius: BorderRadius.circular(10),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.add_circle_outline_rounded,
+                    size: 19,
+                    color: AppTheme.teal,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (items.isEmpty)
+            Text(
+              '연습장에서 아이 이름·낱말을 저장하면 여기에도 나와요.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.softNavy.withValues(alpha: 0.95),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final word in items)
+                  CustomWordChip(
+                    label: word.display,
+                    selected: word.id == _activeWord.id,
+                    onTap: () => _selectWord(word),
+                    onRemove: () => _removeCustomWord(word),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 
@@ -1403,18 +1581,22 @@ class _TracingScreenState extends State<TracingScreen> {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.manager,
+    required this.sync,
     required this.subject,
     required this.onSubjectChanged,
     required this.onPracticeTap,
+    required this.onAccountTap,
     required this.onChildTap,
     required this.onInfoTap,
     required this.onFullscreenTap,
   });
 
   final ProgressManager manager;
+  final SyncController sync;
   final Subject subject;
   final ValueChanged<Subject> onSubjectChanged;
   final VoidCallback onPracticeTap;
+  final VoidCallback onAccountTap;
   final VoidCallback onChildTap;
   final VoidCallback onInfoTap;
   final VoidCallback onFullscreenTap;
@@ -1514,48 +1696,55 @@ class _TopBar extends StatelessWidget {
             color: AppTheme.softNavy,
           ),
           const SizedBox(width: 2),
-          InkWell(
-            onTap: onChildTap,
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(6, 5, 14, 5),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xFFFFE0B2)),
-              ),
-              child: Row(
-                children: <Widget>[
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: const Color(0xFFFFF3D6),
-                    child: Text(
-                      manager.activeChild.avatar,
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: tight ? 58 : 84),
-                    child: Text(
-                      manager.activeChild.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+          if (!stacked && constraints.maxWidth >= 1100)
+            InkWell(
+              onTap: onChildTap,
+              borderRadius: BorderRadius.circular(22),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 5, 14, 5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0xFFFFE0B2)),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: const Color(0xFFFFF3D6),
+                      child: Text(
+                        manager.activeChild.avatar,
+                        style: const TextStyle(fontSize: 20),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.expand_more_rounded,
-                    size: 20,
-                    color: AppTheme.softNavy,
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 84),
+                      child: Text(
+                        manager.activeChild.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.expand_more_rounded,
+                      size: 20,
+                      color: AppTheme.softNavy,
+                    ),
+                  ],
+                ),
               ),
             ),
+          const SizedBox(width: 6),
+          AccountChip(
+            sync: sync,
+            onTap: onAccountTap,
+            compact: constraints.maxWidth < 1100,
           ),
         ];
 
@@ -2310,6 +2499,98 @@ class _ChildRow extends StatelessWidget {
       trailing: selected
           ? const Icon(Icons.check_circle_rounded, color: AppTheme.coral)
           : const Icon(Icons.circle_outlined, color: Color(0xFFDDE3EC)),
+    );
+  }
+}
+
+/// 낱말 놀이에서 새 내 단어를 적는 작은 창.
+///
+/// 입력칸(TextEditingController)을 이 위젯이 들고 있어서, 창이 닫히는
+/// 애니메이션 동안에도 사라진 입력칸을 건드리지 않는다.
+class _CustomWordDialog extends StatefulWidget {
+  const _CustomWordDialog({required this.words});
+
+  final CustomWordManager words;
+
+  @override
+  State<_CustomWordDialog> createState() => _CustomWordDialogState();
+}
+
+class _CustomWordDialogState extends State<_CustomWordDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final problem = await widget.words.add(_controller.text);
+    if (!mounted) return;
+    if (problem != null) {
+      setState(() {
+        _saving = false;
+        _error = problem;
+      });
+      return;
+    }
+    Navigator.of(context).pop(_controller.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(
+        '내 단어 저장',
+        style: TextStyle(fontWeight: FontWeight.w900),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text(
+            '아이 이름이나 자주 쓰는 낱말을 저장해 두면 연습장과 단어 놀이에서 바로 불러 써요.',
+            style: TextStyle(fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            enabled: !_saving,
+            maxLength: CustomWordManager.maxLength,
+            onSubmitted: (_) => _save(),
+            decoration: InputDecoration(
+              labelText: '내 단어',
+              hintText: '예: 지우, 할머니, 사랑해',
+              counterText: '',
+              errorText: _error,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('취소'),
+        ),
+        FilledButton(
+          key: const ValueKey<String>('custom-word-save'),
+          onPressed: _saving ? null : _save,
+          style: FilledButton.styleFrom(backgroundColor: AppTheme.coral),
+          child: const Text('저장'),
+        ),
+      ],
     );
   }
 }

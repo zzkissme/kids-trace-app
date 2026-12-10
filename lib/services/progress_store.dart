@@ -12,4 +12,6 @@ import 'progress_store_stub.dart'
 
 export 'progress_store_base.dart';
 
-ProgressStore createProgressStore() => platform.createPlatformProgressStore();
+/// 진도 저장소를 만든다. [key] 로 진도·내 단어 같은 저장 칸을 나눈다.
+ProgressStore createProgressStore({String key = defaultProgressKey}) =>
+    platform.createPlatformProgressStore(key: key);

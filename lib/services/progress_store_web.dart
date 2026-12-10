@@ -4,7 +4,7 @@ import 'progress_store_base.dart';
 
 /// 웹(태블릿 브라우저)에서 앱을 다시 열어도 진도가 남도록 localStorage 에 저장한다.
 class WebProgressStore implements ProgressStore {
-  WebProgressStore({this.key = 'kids_trace_app.progress.v1'});
+  WebProgressStore({this.key = defaultProgressKey});
 
   final String key;
 
@@ -45,4 +45,5 @@ extension type _LocalStorage(JSObject _) implements JSObject {
   external void removeItem(String key);
 }
 
-ProgressStore createPlatformProgressStore() => WebProgressStore();
+ProgressStore createPlatformProgressStore({String key = defaultProgressKey}) =>
+    WebProgressStore(key: key);

@@ -1,6 +1,6 @@
 # 따라쓰기 놀이터 — 5살 국어 · 영어 · 수학 획순 놀이터
 
-**웹 데모(바로 열기): https://zzkissme.github.io/kids-trace-app/** — 태블릿·폰 브라우저에서 열면 앱처럼 쓸 수 있습니다. 진도는 그 기기의 브라우저에 저장됩니다.
+**웹 데모(바로 열기): https://zzkissme.github.io/kids-trace-app/** — 태블릿·폰 브라우저에서 열면 앱처럼 쓸 수 있습니다. 진도는 그 기기의 브라우저에 먼저 저장되고, 로그인하면 계정에도 함께 저장됩니다.
 
 > 위쪽에서 **국어 | 영어 | 수학** 과목을 고르고, 과목마다 여섯 개(영어는 둘)의 놀이를 골라 쓰는
 > 5살용 따라쓰기 앱입니다. 획순 따라쓰기, 자모 조립, 낱말 익히기, 소리 퀴즈, 수 세기, 많고 적음,
@@ -70,6 +70,30 @@
   내려받고, `공유하기`는 브라우저 공유 창(사진 저장 · 카카오톡 등)을 엽니다. 파일 공유를 지원하지
   않는 브라우저에서는 자동으로 내려받기로 바뀝니다. 아직 아무것도 쓰지 않은 연습장도 저장할 수 있어
   출력해서 쓰는 연습지로도 좋습니다.
+
+### 🔐 로그인 · 동기화 — 아이별 진도·내 단어를 계정에
+
+- 위쪽 오른쪽의 **`로그인 · 동기화`** 단추(로그인하면 이름과 `동기화됨`)를 누르면 계정 창이 열립니다.
+- **Google 계정** 또는 **이메일 + 비밀번호**(회원가입 포함)로 로그인합니다. 오류는 한국어로 알려 줍니다
+  (예: `이메일 또는 비밀번호가 맞지 않아요.`, `비밀번호는 6자 이상으로 정해 주세요.`).
+- 로그인하지 않아도 앱은 그대로 쓸 수 있습니다 — 그때는 `이 기기에만 저장 중`으로 표시됩니다.
+- 로그인하면 계정에 저장된 진도·내 단어를 **내려받아 이 기기의 것과 합친 뒤** 다시 올립니다.
+  별·시도 횟수는 많은 쪽, 마지막 연습 시각은 늦은 쪽을 남기므로 어느 기기에서 연습해도 잃지 않습니다.
+- 다른 기기에서 저장한 내용은 실시간으로 받아 합칩니다. 로그아웃해도 이 기기의 진도는 그대로 남습니다.
+- 계정 창에서 아이 고르기·아이 추가도 함께 할 수 있습니다. 같은 계정에 로그인하면 그 기기에서도
+  같은 아이 목록과 별을 봅니다.
+- 저장 위치(Cloud Firestore)는 `users/{uid}/profile/data` 한 칸이고, 보안 규칙은
+  `request.auth.uid == userId` 일 때만 읽고 쓰기를 허용합니다.
+
+### 📌 내 단어 — 자주 쓰는 이름·낱말 저장
+
+- **연습장** 입력칸 오른쪽의 **책갈피 단추**를 누르면 지금 적은 글자가 `내 단어`로 저장됩니다.
+- 저장한 단어는 **연습장 위쪽**과 **단어 놀이 왼쪽**의 `내 단어` 칸에 칩으로 나옵니다.
+  칩을 누르면 그 글자가 입력칸에 한 번에 들어가고, `X` 로 지울 수 있습니다.
+- 단어 놀이 왼쪽의 `내 단어` 칸에서 `+` 를 눌러 바로 저장할 수도 있습니다.
+- 한 계정(기기)에 40개, 한 단어는 12글자까지. 한글·영어·숫자만 저장하고, 같은 단어는 한 번만 저장합니다.
+- 단어 놀이에서도 저장한 단어를 그림 대신 공책 모양으로 보여 주고, 따라 쓴 뒤 **다 썼어요**로 채점합니다.
+- 내 단어도 진도와 똑같이 기기에 먼저 저장되고, 로그인해 있으면 계정에도 저장됩니다.
 
 ### 🇰🇷 국어 (6가지)
 
@@ -178,8 +202,16 @@ lib/
   engine/
     tracing_engine.dart         획 판정 엔진 (시작점·경로·방향·도달률)
   services/
-    progress_manager.dart       아이별 진도 상태 관리 (ChangeNotifier)
+    progress_manager.dart       아이별 진도 상태 관리 (ChangeNotifier) · 계정과 합치기
     progress_store*.dart        저장소 선택 (웹 localStorage / 파일 / 메모리)
+    custom_words.dart           내 단어 목록(최대 40개) 저장·합치기 (ChangeNotifier)
+    cloud/
+      cloud_api.dart            로그인한 사람(CloudUser)·오류(CloudException)·CloudClient 규격
+      cloud_client.dart         플랫폼별 통로 고르기 (웹이면 Firebase, 그 외는 없음)
+      cloud_client_web.dart     Firebase Auth(Google·이메일) + Firestore `users/{uid}/profile/data`
+      cloud_client_stub.dart    테스트·네이티브 자리 — 클라우드 없음
+      sync_payload.dart         진도 + 내 단어 한 묶음과 합치기 규칙 (순수 함수)
+      sync_controller.dart      로그인·로그아웃·자동 올리기·다른 기기 변경 받기 (ChangeNotifier)
     speech/
       letter_speaker.dart       글자 → 읽을 말·언어, 한국어/영어 음성으로 읽기 (엔진 주입 가능)
       speech_engine_web.dart    웹: Web Speech API (dart:js_interop, 음원 파일 0)
@@ -198,7 +230,9 @@ lib/
     pictures.dart               사물 그림 14종 벡터 페인터
     assembly_view.dart          자모 조립 (자음·모음 고르기 + 조합식 카드)
     korean_word_view.dart       낱말 익히기 화면·낱말 카드·바탕글자 크기 버튼
-    practice_pad.dart           연습장 화면 (입력·칸 구성·크기·색·연습 칸 배치)
+    practice_pad.dart           연습장 화면 (입력·내 단어·칸 구성·크기·색·연습 칸 배치)
+    account_sheet.dart          계정 단추(로그인·동기화)와 계정·아이 고르기 시트
+    custom_word_chip.dart       내 단어 칩 (고르기·지우기)
     practice_cell.dart          연습장 한 칸 (따라쓰기 칸·빈칸 그리기와 펜 입력)
     quiz_shared.dart            문제 화면 공통 상태(정답·별·넘김)와 보기 카드
     sound_quiz_view.dart        소리 퀴즈
@@ -225,6 +259,11 @@ test/
   widget_test.dart              과목 탭·메뉴 전환·메뉴 아이콘·레이아웃(가로/세로/폰) 스모크 테스트
   practice_pad_test.dart        연습장 입력(받침·겹모음·영문·숫자·길이 제한)·칸 구성·크기·한 줄에 한 글자·넘기기·그리기·지우기·폰/넓은 화면
   practice_export_test.dart     연습장 그림(PNG 머리말·크기·획 포함·12글자)·칸 획 기록·저장·공유 단추·폰 폭
+  custom_words_test.dart        내 단어 저장·중복·길이·개수·지우기·기기 저장·합치기
+  sync_test.dart                진도/내 단어 합치기 규칙, 로그인→내려받기→합치기→올리기, 오류 한국어 안내
+  account_ui_test.dart          로그인 단추·Google/이메일 폼·오류 표시·로그아웃·클라우드 없음 안내
+  practice_words_test.dart      연습장 내 단어 저장·불러오기·지우기·단어 놀이 공유
+  fake_cloud_client.dart        테스트용 클라우드 (로그인·저장·다른 기기 변경 흉내)
 tool/screenshots/
   screenshot_test.dart          골든 이미지(스크린샷) 생성 스크립트
   practice_shots_test.dart      연습장·낱말 크기 화면 스크린샷 생성 스크립트
@@ -267,7 +306,7 @@ flutter build web --release
 | 항목 | 결과 |
 | --- | --- |
 | `dart analyze` | **오류 0 · 경고 0 · 정보 0** (`No issues found!`) |
-| `flutter test` | **160개 전부 통과** |
+| `flutter test` | **251개 전부 통과** |
 | `flutter build web --release` | **성공** (`build/web`) |
 | 스크린샷 | `tool/screenshots/goldens/` 28장 (1280×800 / 800×1280 / 390×844) |
 
@@ -297,30 +336,49 @@ flutter test tool/screenshots/screenshot_test.dart --update-goldens
 flutter test tool/screenshots/practice_shots_test.dart --update-goldens
 ```
 
-## 6. 진도 저장 → 로그인·클라우드로 확장하기
+## 6. 저장 구조 — 기기 먼저, 로그인하면 계정에도
 
-지금은 기기 로컬에 저장합니다.
+| 무엇 | 어디에 | 비고 |
+| --- | --- | --- |
+| 진도(아이·별·시도) | 기기: `localStorage` 키 `kids_trace_app.progress.v1` · 그 외 환경은 임시 폴더 JSON | 앱을 닫아도 남음 |
+| 내 단어 | 기기: `localStorage` 키 `kids_trace_app.words.v1` | 최대 40개·12글자 |
+| 계정 저장(웹 로그인) | Cloud Firestore `users/{uid}/profile/data` 문서 한 칸의 `payload` | 진도 + 내 단어를 한 묶음(JSON 문자열)으로 |
+| 로그인 | Firebase Authentication (Google · 이메일/비밀번호) | 승인된 도메인 `zzkissme.github.io` |
 
-- 웹: `localStorage` 키 `kids_trace_app.progress.v1`
-- 안드로이드/데스크톱: 임시 폴더 `kids_trace_app/progress.json`
+### 합치는 규칙 (어느 기기에서 연습해도 잃지 않게)
 
-로그인을 붙일 때는 **저장소 구현만 바꾸면** 화면 코드는 그대로입니다.
+- 아이: `id` 가 같으면 한 명. 이름은 기본값(`우리 아이`)이 아닌 쪽, 만든 시각은 이른 쪽.
+- 글자 진도: 별·시도 횟수·완성 획은 **많은 쪽**, 마지막 연습 시각은 **늦은 쪽**.
+- 내 단어: 같은 단어(공백·대소문자 무시)는 하나만, 만든 시각은 이른 쪽.
+- 로그인하면 `내려받기 → 합치기 → 올리기` 를 한 번 하고, 그 뒤에는 바뀔 때마다(0.9초 모아서) 올리며
+  다른 기기의 변경은 실시간으로 받아 합칩니다.
 
-```dart
-// 현재
-final manager = ProgressManager(store: createProgressStore());
+### Firebase 설정 (이미 콘솔에 만들어 둔 프로젝트)
 
-// Firebase 를 붙일 때 (예정)
-final manager = ProgressManager(store: FirestoreProgressStore(uid: user.uid));
+- 프로젝트 ID `kids-trace-app` (Spark 무료), Firestore `asia-northeast3`(서울), `(default)` 데이터베이스
+- 인증: 이메일/비밀번호, Google 사용 설정 · 승인된 도메인 `zzkissme.github.io`
+- 보안 규칙:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
 ```
 
-필드 이름은 Firestore 문서 구조에 그대로 대응되게 맞춰 두었습니다.
+- 웹 앱 설정(`apiKey` 등)은 `lib/services/cloud/cloud_client_web.dart` 에 들어 있습니다.
+  Firebase 웹 설정 값은 공개되어도 되는 값이고, 실제 접근은 위 보안 규칙이 막습니다.
+- Firebase JS SDK 는 `firebase_core` 가 처음 로그인할 때 Google CDN 에서 불러옵니다.
+  그래서 인터넷이 없거나 CDN 이 막힌 환경에서도 **앱과 기기 저장은 그대로 동작**하고,
+  계정 단추에 `이 기기에만 저장 중`/`동기화하지 못했어요` 로 표시됩니다.
+- 안드로이드 APK 로 낼 때는 `flutterfire configure` 로 `google-services.json` 을 넣고
+  `cloud_client_stub.dart` 대신 네이티브 구현을 붙이면 됩니다(지금은 웹만 계정 동기화).
 
-| 앱 | Firestore |
-| --- | --- |
-| `ChildProfile` | `children/{childId}` |
-| `TracingProgress` | `children/{childId}/progress/{letterId}` |
+### 진도 id 규칙
 
-퀴즈·낱말 진도도 같은 `TracingProgress` 구조를 씁니다.
-진도 id 규칙: 글자 `c_giyeok` · 숫자 `n_42` · 알파벳 `en_a` · 도형 `sh_star` · 조립 `syl_nieun_eo` ·
-낱말 `w_apple` · 퀴즈 `{놀이 id}_{문제 id}` (예: `m_counting_ct_3`)
+글자 `c_giyeok` · 숫자 `n_42` · 알파벳 `en_a` · 도형 `sh_star` · 조립 `syl_nieun_eo` ·
+낱말 `w_apple` · 내 단어 `custom_지우` · 퀴즈 `{놀이 id}_{문제 id}` (예: `m_counting_ct_3`)

@@ -1,5 +1,7 @@
 import '../models/learning.dart';
+import '../services/custom_words.dart';
 import '../widgets/pictures.dart';
+import 'practice_input.dart';
 
 /// 따라 쓰며 익히는 낱말 한 개.
 class WordItem {
@@ -155,4 +157,18 @@ class WordData {
 
   static List<WordItem> of(Subject subject) =>
       subject == Subject.english ? english : korean;
+
+  /// 부모가 저장한 내 단어를 낱말 놀이에서도 쓸 수 있게 바꾼다.
+  /// (그림이 없으므로 공책 그림을 쓰고, 별은 단어마다 따로 쌓인다)
+  static WordItem customWord(CustomWord word) {
+    final english = PracticeInput.languageOf(word.text) == 'en-US';
+    return WordItem(
+      id: word.progressId,
+      display: word.text,
+      speak: word.text,
+      language: english ? 'en-US' : 'ko-KR',
+      picture: PictureKind.custom,
+      tip: '내가 저장한 단어예요. 연습장에서도 같이 써 볼 수 있어요.',
+    );
+  }
 }

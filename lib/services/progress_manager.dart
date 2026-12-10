@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/child_profile.dart';
 import '../models/tracing_progress.dart';
+import 'cloud/sync_payload.dart';
 import 'progress_store.dart';
 
 /// 아이별 진도 관리.
@@ -60,13 +61,47 @@ class ProgressManager extends ChangeNotifier {
   }
 
   Future<void> _persist() async {
-    final data = <String, dynamic>{
+    await _store.write(jsonEncode(toSyncJson()));
+  }
+
+  /// 기기에 저장하는 것과 같은 모양의 진도 묶음.
+  /// (클라우드에 올릴 때도 이 모양을 그대로 쓴다)
+  Map<String, dynamic> toSyncJson() {
+    final children = _children.values.toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final progress = _progress.values.toList()
+      ..sort((a, b) {
+        final byChild = a.childId.compareTo(b.childId);
+        return byChild != 0 ? byChild : a.letterId.compareTo(b.letterId);
+      });
+    return <String, dynamic>{
       'version': _schemaVersion,
       'activeChildId': _activeChildId,
-      'children': _children.values.map((child) => child.toJson()).toList(),
-      'progress': _progress.values.map((item) => item.toJson()).toList(),
+      'children': children.map((child) => child.toJson()).toList(),
+      'progress': progress.map((item) => item.toJson()).toList(),
     };
-    await _store.write(jsonEncode(data));
+  }
+
+  /// 클라우드에서 받은 진도를 지금 진도와 합친다 (별·시도 횟수는 많은 쪽, 마지막 연습은 늦은 쪽).
+  /// 합쳐서 달라진 것이 없으면 아무 일도 하지 않는다.
+  Future<bool> applySyncJson(Map<String, dynamic> remote) async {
+    final local = toSyncJson();
+    final merged = mergeProgressData(local, remote);
+    if (jsonEncode(merged) == jsonEncode(local)) return false;
+    _children.clear();
+    _progress.clear();
+    _activeChildId = null;
+    _restore(merged);
+    if (_children.isEmpty) {
+      final guest = ChildProfile.guest();
+      _children[guest.id] = guest;
+      _activeChildId = guest.id;
+    }
+    _activeChildId ??= _children.keys.first;
+    _loaded = true;
+    notifyListeners();
+    await _persist();
+    return true;
   }
 
   void _restore(Map<String, dynamic> json) {

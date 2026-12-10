@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'screens/tracing_screen.dart';
+import 'services/cloud/sync_controller.dart';
+import 'services/custom_words.dart';
 import 'services/progress_manager.dart';
 import 'theme/app_theme.dart';
 
@@ -24,16 +26,29 @@ class KidsTraceApp extends StatefulWidget {
 
 class _KidsTraceAppState extends State<KidsTraceApp> {
   late final ProgressManager _manager;
+  late final CustomWordManager _words;
+  late final SyncController _sync;
 
   @override
   void initState() {
     super.initState();
     _manager = ProgressManager();
-    _manager.load();
+    _words = CustomWordManager();
+    _sync = SyncController(progress: _manager, words: _words);
+    _boot();
+  }
+
+  /// 기기에 저장된 진도·내 단어를 먼저 읽고, 이어서 클라우드(로그인)를 연다.
+  Future<void> _boot() async {
+    await Future.wait(<Future<void>>[_manager.load(), _words.load()]);
+    if (!mounted) return;
+    await _sync.start();
   }
 
   @override
   void dispose() {
+    _sync.dispose();
+    _words.dispose();
     _manager.dispose();
     super.dispose();
   }
@@ -56,7 +71,11 @@ class _KidsTraceAppState extends State<KidsTraceApp> {
           if (!_manager.isLoaded) {
             return const _SplashScreen();
           }
-          return TracingScreen(manager: _manager);
+          return TracingScreen(
+            manager: _manager,
+            words: _words,
+            sync: _sync,
+          );
         },
       ),
     );

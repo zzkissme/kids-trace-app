@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/practice_input.dart';
+import '../services/custom_words.dart';
 import '../services/export/practice_image_export.dart';
 import '../services/practice_ink_book.dart';
 import '../services/practice_sheet_image.dart';
+import '../services/progress_store_base.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
+import 'custom_word_chip.dart';
 import 'practice_cell.dart';
 
 /// 연습장 — 부모가 입력한 글자를 획 가이드 칸과 빈칸으로 만들어 주는 화면.
@@ -15,13 +18,21 @@ import 'practice_cell.dart';
 /// 위에서 글자를 입력하면 그 글자마다 `따라쓰기 칸 + 빈칸`이 만들어지고,
 /// 칸 안에 손가락으로 자유롭게 쓸 수 있다. (획을 채점하지 않는 자유 연습장)
 class PracticePadScreen extends StatefulWidget {
-  const PracticePadScreen({super.key, this.speaker, this.initialText});
+  const PracticePadScreen({
+    super.key,
+    this.speaker,
+    this.initialText,
+    this.wordManager,
+  });
 
   /// 글자 읽기 도우미. 테스트에서 기록용 엔진을 넣을 수 있도록 열어 둔다.
   final LetterSpeaker? speaker;
 
   /// 처음 열 때 채워 둘 글자 (없으면 지난번 입력)
   final String? initialText;
+
+  /// 내 단어 목록 — 앱 전체와 같은 목록을 쓴다(로그인하면 계정에도 저장).
+  final CustomWordManager? wordManager;
 
   @override
   State<PracticePadScreen> createState() => _PracticePadScreenState();
@@ -43,6 +54,10 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
   static const List<double> _sizeScales = <double>[0.75, 0.9, 1.0];
 
   late final LetterSpeaker _speaker = widget.speaker ?? LetterSpeaker();
+
+  /// 내 단어 — 연습장과 낱말 놀이가 같이 쓴다.
+  late final CustomWordManager _words =
+      widget.wordManager ?? CustomWordManager(store: MemoryProgressStore());
   late final TextEditingController _controller = TextEditingController(
     text: PracticeInput.clean(widget.initialText ?? PracticeInput.lastInput),
   );
@@ -61,10 +76,37 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
   bool _exporting = false;
 
   @override
+  void initState() {
+    super.initState();
+    _words.addListener(_onWordsChanged);
+    if (!_words.isLoaded) {
+      _words.load();
+    }
+  }
+
+  void _onWordsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _words.removeListener(_onWordsChanged);
     _controller.dispose();
     _speaker.stop();
     super.dispose();
+  }
+
+  /// 지금 적은 글자를 내 단어에 저장한다.
+  Future<void> _saveWord() async {
+    final error = await _words.add(_controller.text);
+    if (!mounted) return;
+    _notify(error ?? '내 단어에 저장했어요 — 다음에 눌러서 바로 불러 써요');
+  }
+
+  Future<void> _removeWord(String text) async {
+    await _words.remove(text);
+    if (!mounted) return;
+    _notify('내 단어에서 지웠어요');
   }
 
   void _updateText(String value) {
@@ -260,6 +302,15 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
                   '[공유하기]는 사진 저장·카카오톡 같은 공유 창으로 넘겨요. '
                   '아직 아무것도 쓰지 않은 연습장도 그대로 저장할 수 있어 '
                   '출력해서 쓰는 연습지로도 좋아요.'),
+              SizedBox(height: 12),
+              Text(
+                '6. 자주 쓰는 이름·낱말은 내 단어로 저장해요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('입력칸 오른쪽 책갈피 단추를 누르면 지금 적은 글자가 [내 단어]에 담겨요. '
+                  '위쪽 [내 단어] 칩을 누르면 그 글자가 한 번에 들어가고, 칩의 X 로 지울 수 있어요. '
+                  '저장한 단어는 [단어] 놀이에서도 함께 나와요. 로그인해 있으면 계정에도 저장돼요.'),
             ],
           ),
         ),
@@ -296,6 +347,7 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
                     final controls = _PracticeControls(
                       wide: wide,
                       controller: _controller,
+                      words: _words.words,
                       guideCount: _guideCount,
                       blankCount: _blankCount,
                       sizeIndex: _sizeIndex,
@@ -320,6 +372,8 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
                       onSaveImage: _saveImage,
                       onShareImage: _shareImage,
                       exporting: _exporting,
+                      onSaveWord: _saveWord,
+                      onRemoveWord: _removeWord,
                     );
 
                     final sheet = _PracticeSheet(
@@ -457,6 +511,7 @@ class _PracticeControls extends StatelessWidget {
   const _PracticeControls({
     required this.wide,
     required this.controller,
+    required this.words,
     required this.guideCount,
     required this.blankCount,
     required this.sizeIndex,
@@ -475,6 +530,8 @@ class _PracticeControls extends StatelessWidget {
     required this.onSaveImage,
     required this.onShareImage,
     required this.exporting,
+    required this.onSaveWord,
+    required this.onRemoveWord,
   });
 
   final bool wide;
@@ -497,6 +554,9 @@ class _PracticeControls extends StatelessWidget {
   final VoidCallback onSaveImage;
   final VoidCallback onShareImage;
   final bool exporting;
+  final List<CustomWord> words;
+  final VoidCallback onSaveWord;
+  final ValueChanged<String> onRemoveWord;
 
   static const List<({int guide, int blank, String label})> _layouts =
       <({int guide, int blank, String label})>[
@@ -545,6 +605,15 @@ class _PracticeControls extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             borderSide: const BorderSide(color: AppTheme.coral, width: 2),
           ),
+          suffixIcon: IconButton(
+            key: const ValueKey<String>('practice-save-word'),
+            onPressed: onSaveWord,
+            tooltip: '내 단어 저장',
+            icon: const Icon(
+              Icons.bookmark_add_rounded,
+              color: AppTheme.teal,
+            ),
+          ),
         ),
       );
     final sampleChips = <Widget>[
@@ -552,6 +621,26 @@ class _PracticeControls extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(right: 6, bottom: 6),
           child: _SampleChip(label: sample, onTap: () => onSample(sample)),
+        ),
+    ];
+    final wordChips = <Widget>[
+      for (final word in words)
+        Padding(
+          padding: const EdgeInsets.only(right: 6, bottom: 6),
+          child: CustomWordChip(
+            label: word.text,
+            compact: true,
+            onTap: () => onSample(word.text),
+            onRemove: () => onRemoveWord(word.text),
+          ),
+        ),
+    ];
+    final wordWrap = <Widget>[
+      for (final word in words)
+        CustomWordChip(
+          label: word.text,
+          onTap: () => onSample(word.text),
+          onRemove: () => onRemoveWord(word.text),
         ),
     ];
     final layoutChips = <Widget>[
@@ -699,6 +788,15 @@ class _PracticeControls extends StatelessWidget {
             input,
             const SizedBox(height: 8),
             Wrap(children: sampleChips),
+            if (words.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              const _ControlLabel(
+                icon: Icons.bookmark_added_rounded,
+                text: '내 단어',
+              ),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 6, children: wordWrap),
+            ],
             const SizedBox(height: 4),
             speakButton,
             const SizedBox(height: 12),
@@ -786,7 +884,7 @@ class _PracticeControls extends StatelessWidget {
             height: 34,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              children: sampleChips,
+              children: <Widget>[...wordChips, ...sampleChips],
             ),
           ),
           const SizedBox(height: 6),

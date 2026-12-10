@@ -3,7 +3,7 @@ import 'dart:io';
 import 'progress_store_base.dart';
 
 /// 앱을 다시 열어도 진도가 남도록 임시 폴더에 JSON 한 장으로 저장한다.
-/// (플러그인 없이 동작하도록 만든 1차 버전. 로그인을 붙이면 Firestore 로 교체)
+/// (플러그인 없이 동작하도록 만든 로컬 저장. 로그인하면 같은 자료를 Firestore 에도 올린다)
 class FileProgressStore implements ProgressStore {
   FileProgressStore({String fileName = 'progress.json'})
       : _file = File(
@@ -43,4 +43,5 @@ class FileProgressStore implements ProgressStore {
   }
 }
 
-ProgressStore createPlatformProgressStore() => FileProgressStore();
+ProgressStore createPlatformProgressStore({String key = defaultProgressKey}) =>
+    FileProgressStore(fileName: '$key.json');
