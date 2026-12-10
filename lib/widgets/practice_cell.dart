@@ -7,6 +7,7 @@ import '../data/practice_input.dart';
 import '../engine/tracing_engine.dart';
 import '../services/practice_ink_book.dart';
 import '../theme/app_theme.dart';
+import 'pen_stroke_listener.dart';
 
 /// 연습장 한 칸.
 ///
@@ -147,6 +148,18 @@ class PracticeCellState extends State<PracticeCell> {
     _publishInk();
   }
 
+  /// 펜이 손가락 획 위로 내려왔을 때 — 방금 시작한 획만 지우고 펜 획으로 넘긴다.
+  void _cancel() {
+    final stroke = _current;
+    if (!_drawing || stroke == null) return;
+    setState(() {
+      _strokes.removeWhere((existing) => identical(existing, stroke));
+      _drawing = false;
+      _current = null;
+    });
+    _publishInk();
+  }
+
   @override
   Widget build(BuildContext context) {
     final side = widget.size;
@@ -169,12 +182,11 @@ class PracticeCellState extends State<PracticeCell> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final size = Size(constraints.maxWidth, constraints.maxHeight);
-                  return Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (event) => _down(event.localPosition, size),
-                    onPointerMove: (event) => _move(event.localPosition, size),
-                    onPointerUp: (_) => _up(),
-                    onPointerCancel: (_) => _up(),
+                  return PenStrokeListener(
+                    onDown: (local) => _down(local, size),
+                    onMove: (local) => _move(local, size),
+                    onUp: _up,
+                    onCancel: _cancel,
                     child: RepaintBoundary(
                       child: CustomPaint(
                         size: size,

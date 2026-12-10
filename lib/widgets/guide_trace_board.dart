@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../engine/trace_mask.dart';
 import '../theme/app_theme.dart';
 import 'guide_text_layout.dart';
+import 'pen_stroke_listener.dart';
 
 /// 낱말처럼 획순을 나누기 어려운 글자를 따라 쓰는 판.
 ///
@@ -251,6 +252,15 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
     });
   }
 
+  /// 펜이 손가락 획 위로 내려왔을 때 — 그리던 획만 버린다.
+  void _cancel() {
+    if (_current == null) return;
+    setState(() {
+      _current = null;
+    });
+    widget.onInkChanged?.call(_strokes.isNotEmpty);
+  }
+
   void _up() {
     final current = _current;
     if (current == null) return;
@@ -286,12 +296,11 @@ class GuideTraceBoardState extends State<GuideTraceBoard> {
           contentBox: widget.maskOverride?.contentBox ?? _contentBox,
         );
         _layout = layout;
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) => _down(event.localPosition),
-          onPointerMove: (event) => _move(event.localPosition),
-          onPointerUp: (_) => _up(),
-          onPointerCancel: (_) => _up(),
+        return PenStrokeListener(
+          onDown: _down,
+          onMove: _move,
+          onUp: _up,
+          onCancel: _cancel,
           child: RepaintBoundary(
             child: CustomPaint(
               size: size,

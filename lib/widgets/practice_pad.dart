@@ -11,6 +11,7 @@ import '../services/progress_store_base.dart';
 import '../services/speech/letter_speaker.dart';
 import '../theme/app_theme.dart';
 import 'custom_word_chip.dart';
+import 'pen_only_toggle.dart';
 import 'practice_cell.dart';
 
 /// 연습장 — 부모가 입력한 글자를 획 가이드 칸과 빈칸으로 만들어 주는 화면.
@@ -311,6 +312,15 @@ class _PracticePadScreenState extends State<PracticePadScreen> {
               Text('입력칸 오른쪽 책갈피 단추를 누르면 지금 적은 글자가 [내 단어]에 담겨요. '
                   '위쪽 [내 단어] 칩을 누르면 그 글자가 한 번에 들어가고, 칩의 X 로 지울 수 있어요. '
                   '저장한 단어는 [단어] 놀이에서도 함께 나와요. 로그인해 있으면 계정에도 저장돼요.'),
+              SizedBox(height: 12),
+              Text(
+                '7. 펜으로 쓸 때는 [펜 전용]을 켜 두세요.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 6),
+              Text('S펜·애플펜슬만 인식해서 손바닥을 대고 써도 펜이 끊기지 않아요. '
+                  '일반 터치펜은 손가락처럼 인식되니 펜 전용을 끄고 쓰세요. '
+                  '끈 상태에서도 손바닥은 저절로 걸러 줍니다.'),
             ],
           ),
         ),
@@ -844,6 +854,8 @@ class _PracticeControls extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             guideSwitch,
+            const SizedBox(height: 8),
+            const PenOnlySwitchTile(boxed: true),
             const SizedBox(height: 10),
             clearButton,
             const SizedBox(height: 12),
@@ -984,6 +996,9 @@ class _PracticeControls extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 2),
+          // 펜으로 쓰는 아이가 손바닥을 올려도 펜이 막히지 않게
+          const PenOnlySwitchTile(),
           const SizedBox(height: 6),
           exportButtons,
         ],

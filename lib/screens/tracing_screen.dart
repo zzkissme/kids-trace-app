@@ -33,6 +33,7 @@ import '../widgets/glyph_practice_view.dart';
 import '../widgets/guide_text_layout.dart';
 import '../widgets/korean_word_view.dart';
 import '../widgets/pattern_view.dart';
+import '../widgets/pen_only_toggle.dart';
 import '../widgets/pictures.dart';
 import '../widgets/practice_pad.dart';
 import '../widgets/sound_quiz_view.dart';
@@ -701,6 +702,13 @@ class _TracingScreenState extends State<TracingScreen> {
                 '• 내 단어: 연습장 입력칸 오른쪽 책갈피 단추를 누르면 지금 적은 글자를 '
                 '"내 단어"로 저장해요. 저장한 단어는 연습장 위쪽과 낱말 놀이 왼쪽에 '
                 '나와서 한 번에 불러 쓸 수 있고, X 로 지울 수 있어요.',
+              ),
+              SizedBox(height: 8),
+              Text(
+                '• 펜 전용(손바닥 무시): 위쪽 [펜 전용]을 켜면 S펜·애플펜슬만 인식해 '
+                '손바닥을 판에 올리고 써도 펜이 끊기지 않아요. 일반 터치펜은 손가락과 '
+                '똑같이 인식되니 꺼 두고 쓰세요. 끈 상태에서도 손바닥이 펜을 막지 않도록 '
+                '저절로 걸러 줍니다. 켜고 끈 값은 기기에 저장돼요.',
               ),
               SizedBox(height: 8),
               Text(
@@ -1714,6 +1722,9 @@ class _TopBar extends StatelessWidget {
                   children: <Widget>[
                     Expanded(child: Row(children: branding)),
                     const SizedBox(width: 6),
+                    // 펜 전용(손바닥 무시) — 좁은 화면에서는 아이콘만
+                    PenOnlyButton(compact: true),
+                    const SizedBox(width: 4),
                     ...trailing,
                   ],
                 ),
@@ -1759,6 +1770,9 @@ class _TopBar extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               _PracticeButton(onTap: onPracticeTap),
+              const SizedBox(width: 8),
+              // 아주 넓은 화면에서만 글자까지, 그 밖에는 아이콘만 두어 과목 탭 자리를 지킨다.
+              PenOnlyButton(compact: constraints.maxWidth < 1400),
               const SizedBox(width: 8),
               ...trailing,
             ],
@@ -1872,6 +1886,9 @@ class _FocusBar extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: 8),
+          // 전체화면에서도 펜 전용을 바로 켜고 끌 수 있게 둔다.
+          PenOnlyButton(compact: true),
           const SizedBox(width: 8),
           _FullscreenButton(active: true, compact: false, onTap: onExit),
         ],

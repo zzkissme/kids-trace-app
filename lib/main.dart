@@ -5,6 +5,7 @@ import 'screens/tracing_screen.dart';
 import 'services/cloud/cloud_client.dart';
 import 'services/cloud/sync_controller.dart';
 import 'services/custom_words.dart';
+import 'services/pen_mode.dart';
 import 'services/progress_manager.dart';
 import 'theme/app_theme.dart';
 
@@ -29,12 +30,14 @@ class _KidsTraceAppState extends State<KidsTraceApp> {
   late final ProgressManager _manager;
   late final CustomWordManager _words;
   late final SyncController _sync;
+  late final PenMode _penMode;
 
   @override
   void initState() {
     super.initState();
     _manager = ProgressManager();
     _words = CustomWordManager();
+    _penMode = PenMode();
     _sync = SyncController(
       progress: _manager,
       words: _words,
@@ -43,9 +46,13 @@ class _KidsTraceAppState extends State<KidsTraceApp> {
     _boot();
   }
 
-  /// 기기에 저장된 진도·내 단어를 먼저 읽고, 이어서 클라우드(로그인)를 연다.
+  /// 기기에 저장된 진도·내 단어·펜 설정을 먼저 읽고, 이어서 클라우드(로그인)를 연다.
   Future<void> _boot() async {
-    await Future.wait(<Future<void>>[_manager.load(), _words.load()]);
+    await Future.wait(<Future<void>>[
+      _manager.load(),
+      _words.load(),
+      _penMode.load(),
+    ]);
     if (!mounted) return;
     await _sync.start();
   }
@@ -53,6 +60,7 @@ class _KidsTraceAppState extends State<KidsTraceApp> {
   @override
   void dispose() {
     _sync.dispose();
+    _penMode.dispose();
     _words.dispose();
     _manager.dispose();
     super.dispose();
@@ -60,28 +68,32 @@ class _KidsTraceAppState extends State<KidsTraceApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '따라쓰기 놀이터',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(),
-      builder: (context, child) {
-        return MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.25,
-          child: child ?? const SizedBox.shrink(),
-        );
-      },
-      home: AnimatedBuilder(
-        animation: _manager,
-        builder: (context, _) {
-          if (!_manager.isLoaded) {
-            return const _SplashScreen();
-          }
-          return TracingScreen(
-            manager: _manager,
-            words: _words,
-            sync: _sync,
+    // 펜 전용(손바닥 무시) 설정을 모든 판과 위쪽 막대가 함께 본다.
+    return PenModeScope(
+      mode: _penMode,
+      child: MaterialApp(
+        title: '따라쓰기 놀이터',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.build(),
+        builder: (context, child) {
+          return MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.25,
+            child: child ?? const SizedBox.shrink(),
           );
         },
+        home: AnimatedBuilder(
+          animation: _manager,
+          builder: (context, _) {
+            if (!_manager.isLoaded) {
+              return const _SplashScreen();
+            }
+            return TracingScreen(
+              manager: _manager,
+              words: _words,
+              sync: _sync,
+            );
+          },
+        ),
       ),
     );
   }

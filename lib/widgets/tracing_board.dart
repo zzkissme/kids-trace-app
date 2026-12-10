@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../engine/tracing_engine.dart';
 import '../models/glyph.dart';
 import '../theme/app_theme.dart';
+import 'pen_stroke_listener.dart';
 import 'tracing_painter.dart';
 
 /// 손가락으로 따라 쓰는 판.
@@ -153,6 +154,16 @@ class _TracingBoardState extends State<TracingBoard>
     }
   }
 
+  /// 펜이 손가락 획 위로 내려왔을 때 — 판정하지 않고 그리던 획만 버린다.
+  /// (손바닥·손가락이 펜을 막지 않게 넘겨 줄 때 쓴다)
+  void _handleCancel() {
+    if (!_isDrawing) return;
+    setState(() {
+      _isDrawing = false;
+      _ink = <Offset>[];
+    });
+  }
+
   void _handleUp() {
     if (!_isDrawing || _celebrating) return;
     _isDrawing = false;
@@ -221,12 +232,12 @@ class _TracingBoardState extends State<TracingBoard>
         return Stack(
           children: <Widget>[
             Positioned.fill(
-              child: Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (event) => _handleDown(event.localPosition, size),
-                onPointerMove: (event) => _handleMove(event.localPosition, size),
-                onPointerUp: (_) => _handleUp(),
-                onPointerCancel: (_) => _handleUp(),
+              // 손가락·펜 입력을 걸러서 받는다 (펜 전용·손바닥 무시)
+              child: PenStrokeListener(
+                onDown: (local) => _handleDown(local, size),
+                onMove: (local) => _handleMove(local, size),
+                onUp: _handleUp,
+                onCancel: _handleCancel,
                 child: RepaintBoundary(
                   child: AnimatedBuilder(
                     animation: Listenable.merge(<Listenable>[
