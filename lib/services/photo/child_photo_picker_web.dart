@@ -21,9 +21,6 @@ const List<double> _qualitySteps = <double>[0.82, 0.62, 0.45];
 @JS('document')
 external JSObject get _document;
 
-@JS('window')
-external JSObject get _window;
-
 @JS('URL')
 external JSObject get _urlObject;
 
@@ -40,9 +37,16 @@ Future<ChildPhotoPick> pickChildPhotoOnPlatform() async {
     input = created;
     created.setProperty('type'.toJS, 'file'.toJS);
     created.setProperty('accept'.toJS, 'image/*'.toJS);
+    // 화면에는 보이지 않게 두되, 그리기는 되도록 화면 밖에 놓는다.
     created.setProperty(
       'style'.toJS,
-      JSObject()..setProperty('display'.toJS, 'none'.toJS),
+      JSObject()
+        ..setProperty('position'.toJS, 'fixed'.toJS)
+        ..setProperty('left'.toJS, '-10000px'.toJS)
+        ..setProperty('top'.toJS, '0'.toJS)
+        ..setProperty('width'.toJS, '1px'.toJS)
+        ..setProperty('height'.toJS, '1px'.toJS)
+        ..setProperty('opacity'.toJS, '0'.toJS),
     );
     final body = _document.getProperty<JSObject?>('body'.toJS);
     body?.callMethod<JSAny?>('appendChild'.toJS, created);
@@ -69,12 +73,14 @@ Future<ChildPhotoPick> pickChildPhotoOnPlatform() async {
 }
 
 /// 사진을 고를 때까지 기다린다. 고르지 않고 닫으면 null.
+///
+/// 브라우저는 고른 뒤 `change`, 그냥 닫으면 `cancel` 을 보낸다. 둘 다 오지 않는
+/// 경우에만 3분 뒤에 그만 기다린다 (사진을 고르는 중에 먼저 포기하지 않도록).
 Future<JSObject?> _chooseFile(JSObject input) {
   final completer = Completer<JSObject?>();
   late final JSAny onChange;
   late final JSAny onCancel;
-  late final JSAny onFocus;
-  Timer? focusTimer;
+  Timer? giveUp;
 
   JSObject? firstFile() {
     final files = input.getProperty<JSAny?>('files'.toJS);
@@ -89,34 +95,20 @@ Future<JSObject?> _chooseFile(JSObject input) {
     return null;
   }
 
-  void stopListening() {
-    focusTimer?.cancel();
-    input.callMethod<JSAny?>('removeEventListener'.toJS, 'change'.toJS, onChange);
-    input.callMethod<JSAny?>('removeEventListener'.toJS, 'cancel'.toJS, onCancel);
-    _window.callMethod<JSAny?>('removeEventListener'.toJS, 'focus'.toJS, onFocus);
-  }
-
   void finish(JSObject? file) {
     if (completer.isCompleted) return;
-    stopListening();
+    giveUp?.cancel();
+    input.callMethod<JSAny?>('removeEventListener'.toJS, 'change'.toJS, onChange);
+    input.callMethod<JSAny?>('removeEventListener'.toJS, 'cancel'.toJS, onCancel);
     completer.complete(file);
   }
 
   onChange = ((JSAny? event) => finish(firstFile())).toJS;
   onCancel = ((JSAny? event) => finish(null)).toJS;
-  // 파일 창을 그냥 닫은 브라우저는 change·cancel 을 보내지 않는다.
-  // 창이 닫히고 화면으로 돌아온 뒤에도 고른 사진이 없으면 취소로 본다.
-  onFocus = ((JSAny? event) {
-    focusTimer?.cancel();
-    focusTimer = Timer(
-      const Duration(milliseconds: 700),
-      () => finish(firstFile()),
-    );
-  }).toJS;
+  giveUp = Timer(const Duration(minutes: 3), () => finish(null));
 
   input.callMethod<JSAny?>('addEventListener'.toJS, 'change'.toJS, onChange);
   input.callMethod<JSAny?>('addEventListener'.toJS, 'cancel'.toJS, onCancel);
-  _window.callMethod<JSAny?>('addEventListener'.toJS, 'focus'.toJS, onFocus);
   input.callMethod<JSAny?>('click'.toJS);
   return completer.future;
 }
